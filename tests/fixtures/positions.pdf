@@ -1,0 +1,56 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 380 380] /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /Rotate 90 /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /Rotate 0 /Contents 7 0 R >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<<  /Length 365 >>
+stream
+0 1 -1 0 380 0 cm
+BT /F1 13 Tf 50 340 Td (Observations before the trial.) Tj ET
+BT /F1 10 Tf 0 1 -1 0 35 266 Tm (Method A) Tj ET
+BT /F1 10 Tf 0 -1 1 0 80 308.81 Tm (Method B) Tj ET
+BT /F1 13 Tf 50 238 Td (First group) Tj 87 0 Td (Second group) Tj ET
+q 1 0 0 rg 90 120 110 92 re f 0 0 1 rg 200 120 110 92 re f Q
+BT /F1 13 Tf 50 55 Td (The trial ended on time.) Tj ET
+endstream
+endobj
+7 0 obj
+<<  /Length 455 >>
+stream
+BT /F1 13 Tf 50 340 Td (Observations before the trial.) Tj ET
+BT /F1 10 Tf 0 1 -1 0 35 266 Tm (Method A) Tj ET
+BT /F1 10 Tf 0 -1 1 0 80 308.81 Tm (Method B) Tj ET
+BT /F1 13 Tf 50 238 Td (First group) Tj 87 0 Td (Second group) Tj ET
+q 1 0 0 rg 90 120 110 92 re f 0 0 1 rg 200 120 110 92 re f Q
+BT /F1 12 Tf 0 1 -1 0 86 128 Tm (Accuracy) Tj ET
+BT /F1 12 Tf 95 103 Td (Figure 1: Outcome by group.) Tj ET
+BT /F1 13 Tf 50 55 Td (The trial ended on time.) Tj ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000184 00000 n 
+0000000258 00000 n 
+0000000331 00000 n 
+0000000401 00000 n 
+0000000818 00000 n 
+trailer
+<< /Root 1 0 R /Size 8 >>
+startxref
+1325
+%%EOF

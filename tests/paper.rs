@@ -50,8 +50,12 @@ fn convert(input: &Path) -> (tempfile::TempDir, String) {
 }
 #[test]
 #[ignore = "set TRANSFORMER_PDF to arXiv 1706.03762"]
-fn transformer_preserves_word_single_in_prose() {
+fn transformer_keeps_title_between_rules_and_preserves_word_single_in_prose() {
     let (_, md) = convert(Path::new(&std::env::var("TRANSFORMER_PDF").unwrap()));
+    ordered(
+        page_text(&md, 1),
+        &["![", "Attention Is All You Need", "![", "Noam Shazeer"],
+    );
     let page = page_text(&md, 4);
     assert!(
         page.contains("a single hidden layer") && page.contains("a single attention function"),
@@ -329,3 +333,45 @@ fn keeps_roman_table_captions_with_their_tables() {
 
 #[path = "paper/captions.rs"]
 mod captions;
+#[test]
+fn displayed_order_survives_rotation_with_and_without_labels_in_the_crop() {
+    let (out, md) = convert(Path::new("tests/fixtures/positions.pdf"));
+    // The two Method labels face opposite directions and share a top edge.
+    // Page one has /Rotate 90 and bare bars. Page two adds a vertical
+    // axis label and a caption, so the plot owns some native items.
+    for n in [1, 2] {
+        let page = page_text(&md, n);
+        ordered(
+            page,
+            &[
+                "Observations before",
+                "Method A",
+                "Method B",
+                "First group Second group",
+                "![",
+                "The trial ended",
+            ],
+        );
+        let path = image_paths(page).next().unwrap();
+        let plot = image::open(out.path().join(path)).unwrap().to_rgb8();
+        let (w, h) = plot.dimensions();
+        assert_eq!(plot.get_pixel(w / 4, h / 2).0, [255, 0, 0]);
+        assert_eq!(plot.get_pixel(3 * w / 4, h / 2).0, [0, 0, 255]);
+        if n == 2 {
+            assert!(!page.contains("Accuracy") && !page.contains("Outcome"));
+            let dark = |p: &image::Rgb<u8>| p.0.iter().all(|&v| v < 60);
+            assert!(
+                plot.enumerate_pixels()
+                    .any(|(x, y, p)| x < w / 4 && y < h / 2 && dark(p)),
+                "axis label"
+            );
+            assert!(
+                plot.rows().rev().take((h / 5) as usize).flatten().any(dark),
+                "caption"
+            );
+        }
+    }
+}
+
+#[path = "paper/arxiv.rs"]
+mod arxiv;

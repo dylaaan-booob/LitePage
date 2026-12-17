@@ -2,6 +2,7 @@ mod captions;
 mod equations;
 mod figures;
 mod layout;
+mod margins;
 use image::RgbImage;
 use layout::{Region, regions};
 use liteparse::{
@@ -24,12 +25,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut request = ExtractRequest::default();
     request.output.emit_word_boxes = true;
     request.output.split_scripts = true;
-    let pages = extract(&document, &request)?.pages;
+    let mut pages = extract(&document, &request)?.pages;
     fs::create_dir_all(output.join("images"))?;
     let mut md = String::new();
+    let excluded = pages
+        .iter_mut()
+        .map(margins::remove_arxiv)
+        .collect::<Vec<_>>();
     let gutter = layout::gutter(&pages);
     let captions = captions::Captions::new(&pages);
-    for page in &pages {
+    for (page, excluded) in pages.iter().zip(excluded) {
         md.push_str(&format!("<!-- Page {} -->\n\n", page.page_number));
         let source = document.page(page.page_number as i32 - 1)?;
         let bitmap = source.render(144.)?;
@@ -39,7 +44,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             bitmap.to_rgb(),
         )
         .ok_or("invalid bitmap")?;
-        for (i, region) in regions(page, &source, &raster, gutter, &captions)?
+        let analysis = margins::analysis_raster(page, &raster, &excluded);
+        for (i, region) in regions(page, &source, &analysis, gutter, &captions)?
             .into_iter()
             .enumerate()
         {
