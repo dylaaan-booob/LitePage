@@ -1,7 +1,8 @@
+use crate::figures::{Caption, caption_kind};
 use image::RgbImage;
 use liteparse::{
     stages::project_for_markdown,
-    types::{Page, ProjectedLine},
+    types::{Page, ProjectedLine, TextItem},
 };
 use pdfium::RectF;
 
@@ -20,19 +21,30 @@ pub fn viewport(page: &Page) -> RectF {
     }
 }
 
-fn contains(area: &RectF, x: f32, y: f32) -> bool {
+pub fn scale(page: &Page, raster: &RgbImage) -> (f32, f32) {
+    (
+        raster.width() as f32 / page.page_width,
+        raster.height() as f32 / page.page_height,
+    )
+}
+
+pub fn has_ink(rgb: &[u8]) -> bool {
+    rgb.iter().any(|&v| v < 245)
+}
+
+pub fn contains(area: &RectF, item: &TextItem) -> bool {
+    let x = item.x + item.width / 2.;
+    let y = item.y + item.height / 2.;
     x >= area.left && x < area.right && y >= area.top && y < area.bottom
 }
 
 /// Project only this part of the page. Half-open boundaries assign each
 /// native item to one column or band. Screenshots own their text first.
-pub fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
+fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
     let mut local = page.clone();
-    local.text_items.retain(|item| {
-        let x = item.x + item.width / 2.;
-        let y = item.y + item.height / 2.;
-        contains(area, x, y) && !shots.iter().any(|shot| contains(shot, x, y))
-    });
+    local
+        .text_items
+        .retain(|item| contains(area, item) && !shots.iter().any(|shot| contains(shot, item)));
     project_for_markdown(vec![local]).remove(0).projected_lines
 }
 
@@ -72,7 +84,7 @@ fn areas(page: &Page, raster: &RgbImage, gutter: Option<f32>) -> Vec<RectF> {
     let view = viewport(page);
     let Some(mid) = gutter else { return vec![view] };
 
-    let scale = raster.height() as f32 / view.bottom;
+    let (_, scale) = scale(page, raster);
     let center = (mid * raster.width() as f32) as usize;
     let x = mid * view.right;
     let mut bands: Vec<(RectF, bool)> = vec![];
@@ -84,8 +96,8 @@ fn areas(page: &Page, raster: &RgbImage, gutter: Option<f32>) -> Vec<RectF> {
     let mut blank = None;
     let mut start = 0;
     for (y, row) in raster.as_raw().chunks_exact(stride).enumerate() {
-        if !row[margin..stride - margin].iter().any(|v| *v < 245) {
-            if !row.iter().any(|v| *v < 245) {
+        if !has_ink(&row[margin..stride - margin]) {
+            if !has_ink(row) {
                 if blank.is_none_or(|(a, b)| y + 1 - start > b - a) {
                     blank = Some((start, y + 1));
                 }
@@ -106,7 +118,7 @@ fn areas(page: &Page, raster: &RgbImage, gutter: Option<f32>) -> Vec<RectF> {
         }
         let from = center.saturating_sub(3) * 3;
         let to = ((center + 4) * 3).min(row.len());
-        bands.last_mut().unwrap().1 |= row[from..to].iter().any(|v| *v < 245);
+        bands.last_mut().unwrap().1 |= has_ink(&row[from..to]);
         blank = None;
         start = y + 1;
         end = y + 1;
@@ -126,7 +138,7 @@ fn areas(page: &Page, raster: &RgbImage, gutter: Option<f32>) -> Vec<RectF> {
                 raster
                     .as_raw()
                     .chunks_exact(stride)
-                    .all(|row| row[(x - 3) * 3..(x + 4) * 3].iter().all(|&v| v >= 245))
+                    .all(|row| !has_ink(&row[(x - 3) * 3..(x + 4) * 3]))
             })
             .min_by_key(|x| x.abs_diff(center));
         if let Some(gap) = gap {
@@ -161,8 +173,7 @@ fn areas(page: &Page, raster: &RgbImage, gutter: Option<f32>) -> Vec<RectF> {
 
 // Extended uninterrupted ink often marks a plot or table. Leave short,
 // separated lines (e.g. title and author blocks) to normal text projection.
-fn continuous_ink(area: RectF, raster: &RgbImage, height: f32) -> bool {
-    let scale = raster.height() as f32 / height;
+fn continuous_ink(area: RectF, raster: &RgbImage, scale: f32) -> bool {
     let mut run = 0;
     let stride = raster.width() as usize * 3;
     raster
@@ -171,11 +182,7 @@ fn continuous_ink(area: RectF, raster: &RgbImage, height: f32) -> bool {
         .take((area.bottom * scale) as usize)
         .skip((area.top * scale) as usize)
         .any(|row| {
-            run = if row.iter().any(|v| *v < 245) {
-                run + 1
-            } else {
-                0
-            };
+            run = if has_ink(row) { run + 1 } else { 0 };
             run as f32 > 20. * scale
         })
 }
@@ -191,13 +198,14 @@ pub fn regions(
     for area in areas(page, raster, gutter) {
         if area.right - area.left == page.page_width
             && gutter.is_some()
-            && continuous_ink(area, raster, page.page_height)
+            && continuous_ink(area, raster, scale(page, raster).1)
         {
             output.push(Region::Screenshot(area));
             continue;
         }
-        let mut shots = crate::figures::shots(page, area, &graphics, raster);
-        crate::equations::append(page, &area, &mut shots);
+        let mut rows = lines(page, &area, &[]);
+        let mut shots = crate::figures::shots(page, area, &graphics, raster, &rows);
+        crate::equations::append(page, &area, &mut rows, &mut shots);
         let shots = resolve(page, area, raster, shots);
         let mut ordered: Vec<_> = lines(page, &area, &shots)
             .into_iter()
@@ -213,7 +221,7 @@ pub fn regions(
         // columns of panels. Keep the plate intact if it contains no prose.
         if area.right - area.left == page.page_width
             && area.bottom - area.top < 72.
-            && matches!(ordered.first(), Some(Region::Text(l)) if l.text.starts_with("Figure "))
+            && matches!(ordered.first(), Some(Region::Text(l)) if caption_kind(&l.text) == Some(Caption::Figure))
             && !output.is_empty()
             && output.iter().all(|r| matches!(r, Region::Screenshot(_)))
         {
@@ -244,11 +252,10 @@ pub fn regions(
 // Snap both edges outwards to blank scanlines in this column or band.
 // Merging after expansion gives overlapping candidates one text owner.
 fn resolve(page: &Page, area: RectF, raster: &RgbImage, mut shots: Vec<RectF>) -> Vec<RectF> {
-    let sx = raster.width() as f32 / page.page_width;
-    let sy = raster.height() as f32 / page.page_height;
+    let (sx, sy) = scale(page, raster);
     let left = (area.left * sx).round() as u32;
     let right = (area.right * sx).round() as u32;
-    let ink = |y| (left..right).any(|x| raster.get_pixel(x, y).0.iter().any(|&v| v < 245));
+    let ink = |y| (left..right).any(|x| has_ink(&raster.get_pixel(x, y).0));
     for shot in &mut shots {
         let mut first = (shot.top * sy).floor() as u32;
         let mut end = (shot.bottom * sy).ceil() as u32;
