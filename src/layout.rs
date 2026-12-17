@@ -283,18 +283,6 @@ pub fn regions(
             output.extend(ordered);
         }
     }
-    // A page of plates with only a page number left is better read intact.
-    let mut visual_area = 0.;
-    for region in &output {
-        match region {
-            Region::Text(line) if line.text.chars().any(char::is_alphabetic) => return Ok(output),
-            Region::Text(_) => (),
-            Region::Screenshot(r) => visual_area += (r.right - r.left) * (r.bottom - r.top),
-        }
-    }
-    if visual_area > page.page_width * page.page_height / 4. {
-        return Ok(vec![Region::Screenshot(viewport(page))]);
-    }
     Ok(output)
 }
 

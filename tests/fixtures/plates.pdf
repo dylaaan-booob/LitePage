@@ -3,7 +3,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R] /Count 5 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
@@ -21,39 +21,73 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 170 >>
+<< /Length 177 >>
 stream
-0 0 1 rg 15 220 270 165 re f
-1 0 0 rg 15 15 270 165 re f
+0 0 1 rg 15 217 270 115 re f
+1 0 0 rg 15 65 270 115 re f
 0 g
-BT /F1 12 Tf 30 340 Td (Panel A) Tj ET
+BT /F1 12 Tf 30 300 Td (Panel A) Tj ET
 BT /F1 12 Tf 30 140 Td (Panel B) Tj ET
-BT /F1 12 Tf 30 4 Td (2) Tj ET
+BT /F1 12 Tf 135 12 Td (Page 2) Tj ET
 endstream
 endobj
 8 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
 endobj
 9 0 obj
+<< /Length 215 >>
+stream
+0 0 1 rg 15 217 270 115 re f
+1 0 0 rg 15 65 270 115 re f
+0 g
+BT /F1 12 Tf 30 300 Td (Panel A) Tj ET
+BT /F1 12 Tf 30 140 Td (Panel B) Tj ET
+q 8 0 0 12 145 10 cm BI /W 4 /H 5 /CS /G /BPC 1 /F /AHx ID 9010D0B000> EI Q
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 289 >>
+stream
+0 0 1 rg 15 217 270 115 re f
+1 0 0 rg 15 65 270 115 re f
+0 g
+BT /F1 12 Tf 30 300 Td (Panel A) Tj ET
+BT /F1 12 Tf 30 140 Td (Panel B) Tj ET
+BT /F1 12 Tf 30 381 Td (continued from above.) Tj ET
+BT /F1 12 Tf 30 356 Td (Results) Tj ET
+BT /F1 10 Tf 30 18 Td (1 Data: https://example.org) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
 << /Length 49 >>
 stream
 BT /F1 12 Tf 30 360 Td (After the plates.) Tj ET
 endstream
 endobj
 xref
-0 10
+0 14
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000127 00000 n 
-0000000197 00000 n 
-0000000323 00000 n 
-0000000422 00000 n 
-0000000548 00000 n 
-0000000768 00000 n 
-0000000894 00000 n 
+0000000141 00000 n 
+0000000211 00000 n 
+0000000337 00000 n 
+0000000436 00000 n 
+0000000562 00000 n 
+0000000789 00000 n 
+0000000915 00000 n 
+0000001180 00000 n 
+0000001308 00000 n 
+0000001648 00000 n 
+0000001776 00000 n 
 trailer
-<< /Root 1 0 R /Size 10 >>
+<< /Root 1 0 R /Size 14 >>
 startxref
-992
+1875
 %%EOF
