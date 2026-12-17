@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-LitePage 使用 GitHub Issues 管理规格和工单。见 `docs/agents/issue-tracker.md`。
+读取工单、合入集成分支和通过 PR 结单见 [Issue tracker](docs/agents/issue-tracker.md)。
 
 ### Triage labels
 

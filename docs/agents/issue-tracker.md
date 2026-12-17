@@ -11,9 +11,10 @@
 - 列表用 `gh issue list --state open --json number,title,body,labels,comments`，按需调整状态和标签筛选。
 - 创建子工单用 `gh issue create --parent <parent>`，已有工单用 `gh issue edit <parent> --add-sub-issue <child>`。无法使用子工单时，在子工单正文开头写 `Part of #<parent>`。
 - 优先用 GitHub 原生依赖。创建时加 `--blocked-by <n>,<n>`，或用 `gh issue edit <child> --add-blocked-by <blocker>`。无法使用时在正文开头写 `Blocked by: #<n>, #<n>`。
-- 用 `gh api repos/{owner}/{repo}/issues/<n> --jq .issue_dependencies_summary.blocked_by` 查询未关闭的前置工单数。正文记录的依赖需逐一核对。所有前置工单关闭后才解除阻塞。
+- 用 `gh issue view <n> --json blockedBy` 读取 GitHub 原生依赖，逐一核对正文中补充的依赖，建立初始任务图。执行 `implement-spec` 时，主 Agent 跟踪本次已合入集成分支的工单，每次合入后重新判断哪些工单可以开始。本次实施范围内的前置工单合入集成分支后即解除相应阻塞，范围外的阻塞项仍以 GitHub 上的关闭状态为准。
 - 评论用 `gh issue comment <n> --body "..."`。修改标签用 `gh issue edit <n>` 配合 `--add-label` 或 `--remove-label`。
-- 关闭前先评论说明原因，再用 `gh issue close <n>`。已关闭的工单也单独发表评论。
+- 工程实施通过合并 Pull Request 结单。PR 面向仓库默认分支，正文为对应规格和每张工单分别写明 `Closes #<编号>`。实施期间保持这些 Issue 开放，由 GitHub 在 PR 合并后自动关闭。
+- 无需代码交付的 Issue 可先评论说明结果，再用 `gh issue close <n>` 手动关闭。已关闭的工单如需补充说明，单独发表评论。
 
 ## Pull requests as a triage surface
 
