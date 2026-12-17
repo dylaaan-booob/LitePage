@@ -331,6 +331,8 @@ fn keeps_roman_table_captions_with_their_tables() {
     );
 }
 
+#[path = "paper/captions.rs"]
+mod captions;
 #[test]
 fn displayed_order_survives_rotation_with_and_without_labels_in_the_crop() {
     let (out, md) = convert(Path::new("tests/fixtures/positions.pdf"));
@@ -407,3 +409,5 @@ fn number_next_to_a_colour_scale_does_not_remove_the_scale() {
             .any(|p| p.0 == [0, 0, 255])
     }));
 }
+#[path = "paper/paint.rs"]
+mod paint;

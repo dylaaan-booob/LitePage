@@ -1,3 +1,4 @@
+mod captions;
 mod equations;
 mod figures;
 mod layout;
@@ -32,6 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(margins::remove_arxiv)
         .collect::<Vec<_>>();
     let gutter = layout::gutter(&pages);
+    let captions = captions::Captions::new(&pages);
     // Delay each page until both neighbouring and alternating margins can be compared.
     let mut pending = std::collections::VecDeque::<margins::Prepared>::new();
     let mut upcoming = pages.iter().zip(excluded);
@@ -57,7 +59,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let (page, analysis) = prepared.apply(page);
         md.push_str(&format!("<!-- Page {} -->\n\n", page.page_number));
         let source = document.page(page.page_number as i32 - 1)?;
-        for (i, region) in regions(&page, &source, &analysis, gutter)?
+        for (i, region) in regions(&page, &source, &analysis, gutter, &captions)?
             .into_iter()
             .enumerate()
         {
