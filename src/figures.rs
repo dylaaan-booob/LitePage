@@ -50,6 +50,16 @@ fn collect(
     if !matches!(obj.kind(), Image | Path | Form) {
         return;
     }
+    if obj.kind() == Path
+        && let Some(mode) = obj.path_draw_mode()
+        && (!mode.stroked || obj.stroke_color().is_some_and(|c| c.a == 0))
+        && (!mode.filled
+            || obj
+                .fill_color()
+                .is_some_and(|c| c.a == 0 || (c.r, c.g, c.b) == (255, 255, 255)))
+    {
+        return;
+    }
     for path in obj.clip_paths().unwrap_or_default() {
         if path.is_empty() || path.iter().any(|s| s.point.is_none()) {
             continue;

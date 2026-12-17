@@ -375,3 +375,6 @@ fn displayed_order_survives_rotation_with_and_without_labels_in_the_crop() {
 
 #[path = "paper/arxiv.rs"]
 mod arxiv;
+
+#[path = "paper/paint.rs"]
+mod paint;
