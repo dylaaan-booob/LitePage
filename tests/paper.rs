@@ -62,3 +62,6 @@ fn reads_illustration_in_place_across_pages() {
         "missing printed label"
     );
 }
+
+#[path = "paper/equations.rs"]
+mod equations;

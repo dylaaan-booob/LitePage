@@ -61,6 +61,7 @@ pub fn regions(
             shots.push(rect)
         }
     }
+    crate::equations::append(page, &area, &mut shots);
     let mut ordered: Vec<_> = lines(page, &area, &shots)
         .into_iter()
         .map(Region::Text)
