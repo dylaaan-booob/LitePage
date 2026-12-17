@@ -62,3 +62,113 @@ fn reads_illustration_in_place_across_pages() {
         "missing printed label"
     );
 }
+
+#[test]
+#[ignore = "set ADAM_PDF to arXiv 1412.6980"]
+fn adam_keeps_discussion_between_illustrations() {
+    let (_out, md) = convert(Path::new(&std::env::var("ADAM_PDF").unwrap()));
+    let pages = md
+        .split_once("<!-- Page 6 -->")
+        .unwrap()
+        .1
+        .split_once("<!-- Page 8 -->")
+        .unwrap()
+        .0;
+    for label in [
+        "Figure 1:",
+        "Figure 2:",
+        "Figure 3:",
+        "iterations over entire dataset",
+        "training cost over 45 epochs",
+    ] {
+        assert!(!pages.contains(label), "leaked {label}");
+    }
+    let mut tail = pages;
+    for anchor in [
+        "![Page 6]",
+        "training to prevent",
+        "Multi-layer neural network are",
+        "Convolutional neural networks (CNNs)",
+        "<!-- Page 7 -->",
+        "![Page 7]",
+        "dropout noise is applied",
+        "Interestingly, although",
+    ] {
+        if !anchor.starts_with("![") {
+            assert_eq!(pages.matches(anchor).count(), 1, "{anchor}");
+        }
+        tail = tail
+            .split_once(anchor)
+            .unwrap_or_else(|| panic!("missing or out of order: {anchor}"))
+            .1;
+    }
+}
+
+#[test]
+#[ignore = "set TRANSFORMER_PDF to arXiv 1706.03762"]
+fn transformer_keeps_shared_caption_and_table_layout() {
+    let (_out, md) = convert(Path::new(&std::env::var("TRANSFORMER_PDF").unwrap()));
+    for (n, body, labels) in [
+        (
+            4,
+            "of the values, where",
+            [
+                "Figure 2:",
+                "attention layers running in parallel",
+                "Scaled Dot-Product Attention Multi-Head",
+            ],
+        ),
+        (
+            8,
+            "Residual Dropout",
+            ["Table 2:", "Training Cost (FLOPs)", "ByteNet"],
+        ),
+        (
+            9,
+            "We used beam search",
+            ["Table 3:", "per-word perplexities", "Unlisted values"],
+        ),
+    ] {
+        let page = md
+            .split_once(&format!("<!-- Page {n} -->"))
+            .unwrap()
+            .1
+            .split_once("<!-- Page")
+            .unwrap()
+            .0;
+        assert_eq!(page.matches(body).count(), 1, "{body}");
+        assert!(
+            page.split_once(body).unwrap().0.contains("!["),
+            "missing visual before {body}"
+        );
+        for label in labels {
+            assert!(!page.contains(label), "leaked {label}");
+        }
+    }
+}
+
+#[test]
+fn keeps_borderless_table_rows_together() {
+    let (out, md) = convert(Path::new("tests/fixtures/table.pdf"));
+    let between = md
+        .split_once("We measure")
+        .unwrap()
+        .1
+        .split_once("The cost increases")
+        .unwrap()
+        .0;
+    for cell in ["Table 1:", "Control", "Adapted", "0.56"] {
+        assert!(!md.contains(cell), "leaked {cell}");
+    }
+    let path = between
+        .split_once("](")
+        .unwrap()
+        .1
+        .split_once(')')
+        .unwrap()
+        .0;
+    let img = image::open(out.path().join(path)).unwrap().to_rgb8();
+    let mut rows = img.rows();
+    assert!(rows.any(|mut row| row.any(|p| p.0 == [0, 0, 255])));
+    assert!(rows.any(|mut row| row.any(|p| p.0 == [255, 0, 0])));
+}

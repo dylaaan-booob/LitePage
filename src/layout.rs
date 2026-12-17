@@ -2,7 +2,7 @@ use liteparse::{
     stages::project_for_markdown,
     types::{Page, ProjectedLine},
 };
-use pdfium::{PageObjectKind, RectF};
+use pdfium::RectF;
 
 /// All bounds use the displayed page, in points from the top left.
 pub enum Region {
@@ -38,29 +38,11 @@ pub fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
 pub fn regions(
     page: &Page,
     source: &pdfium::Page,
+    raster: &image::RgbImage,
 ) -> Result<Vec<Region>, Box<dyn std::error::Error>> {
-    let view = source.view_box().ok_or("missing PDF page box")?;
     let area = viewport(page);
-    let mut shots = vec![];
-    for i in 0..source.object_count() {
-        let Some(object) = source.object(i) else {
-            continue;
-        };
-        if object.kind() != PageObjectKind::Image {
-            continue;
-        }
-        let Some(bounds) = object.bounds() else {
-            continue;
-        };
-        let mut rect = source.bounds_to_viewport(&view, &bounds);
-        rect.left = rect.left.max(area.left);
-        rect.top = rect.top.max(area.top);
-        rect.right = rect.right.min(area.right);
-        rect.bottom = rect.bottom.min(area.bottom);
-        if rect.left < rect.right && rect.top < rect.bottom {
-            shots.push(rect)
-        }
-    }
+    let graphics = crate::figures::graphics(source, area)?;
+    let shots = crate::figures::shots(page, area, &graphics, raster);
     let mut ordered: Vec<_> = lines(page, &area, &shots)
         .into_iter()
         .map(Region::Text)

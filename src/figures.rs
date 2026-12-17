@@ -1,0 +1,206 @@
+use image::RgbImage;
+use liteparse::types::Page;
+use pdfium::{Matrix, PageObject, PageObjectKind, RectF};
+
+fn intersect(a: RectF, b: RectF) -> Option<RectF> {
+    let r = RectF {
+        left: a.left.max(b.left),
+        right: a.right.min(b.right),
+        top: a.top.max(b.top),
+        bottom: a.bottom.min(b.bottom),
+    };
+    (r.left < r.right && r.top < r.bottom).then_some(r)
+}
+
+// PDFium supplies bounds and clip paths in the parent Form's coordinates.
+// Use the enclosing box of a clip as a conservative limit, even for curves.
+fn bounds(
+    source: &pdfium::Page,
+    view: &RectF,
+    m: Matrix,
+    points: impl Iterator<Item = (f32, f32)>,
+) -> RectF {
+    let mut r = RectF {
+        left: f32::INFINITY,
+        right: f32::NEG_INFINITY,
+        bottom: f32::INFINITY,
+        top: f32::NEG_INFINITY,
+    };
+    for (x, y) in points {
+        let (u, v) = (m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f);
+        r.left = r.left.min(u);
+        r.right = r.right.max(u);
+        r.bottom = r.bottom.min(v);
+        r.top = r.top.max(v);
+    }
+    source.bounds_to_viewport(view, &r)
+}
+
+fn collect(
+    source: &pdfium::Page,
+    view: &RectF,
+    obj: PageObject,
+    m: Matrix,
+    mut clip: RectF,
+    out: &mut Vec<RectF>,
+) {
+    use PageObjectKind::*;
+    if !matches!(obj.kind(), Image | Path | Form) {
+        return;
+    }
+    for path in obj.clip_paths().unwrap_or_default() {
+        if path.is_empty() || path.iter().any(|s| s.point.is_none()) {
+            continue;
+        }
+        let limit = bounds(source, view, m, path.iter().filter_map(|s| s.point));
+        let Some(r) = intersect(clip, limit) else {
+            return;
+        };
+        clip = r;
+    }
+    if obj.kind() == Form {
+        let Some(c) = obj.matrix() else { return };
+        let child = Matrix {
+            a: m.a * c.a + m.c * c.b,
+            b: m.b * c.a + m.d * c.b,
+            c: m.a * c.c + m.c * c.d,
+            d: m.b * c.c + m.d * c.d,
+            e: m.a * c.e + m.c * c.f + m.e,
+            f: m.b * c.e + m.d * c.f + m.f,
+        };
+        for i in 0..obj.form_object_count().unwrap_or_default() {
+            if let Some(o) = obj.form_object(i) {
+                collect(source, view, o, child, clip, out)
+            }
+        }
+    } else if let Some(b) = obj.bounds() {
+        let points = [
+            (b.left, b.top),
+            (b.left, b.bottom),
+            (b.right, b.top),
+            (b.right, b.bottom),
+        ];
+        if let Some(r) = intersect(clip, bounds(source, view, m, points.into_iter())) {
+            out.push(r)
+        }
+    }
+}
+
+pub fn graphics(
+    source: &pdfium::Page,
+    area: RectF,
+) -> Result<Vec<RectF>, Box<dyn std::error::Error>> {
+    let view = source.view_box().ok_or("missing PDF page box")?;
+    let identity = Matrix {
+        a: 1.,
+        d: 1.,
+        ..Default::default()
+    };
+    let mut out = vec![];
+    for i in 0..source.object_count() {
+        if let Some(obj) = source.object(i) {
+            collect(source, &view, obj, identity, area, &mut out)
+        }
+    }
+    Ok(out)
+}
+
+// Whitespace separates blocks. Use actual ink to keep labels outside
+// object bounds and to avoid cutting through the last line of a caption.
+fn blocks(page: &Page, area: RectF, raster: &RgbImage) -> Vec<RectF> {
+    let sx = raster.width() as f32 / page.page_width;
+    let sy = raster.height() as f32 / page.page_height;
+    let mut blocks: Vec<RectF> = vec![];
+    for y in (area.top * sy).round() as u32..(area.bottom * sy).round() as u32 {
+        let mut ink = ((area.left * sx).round() as u32..(area.right * sx).round() as u32)
+            .filter(|&x| raster.get_pixel(x, y).0.iter().any(|&c| c < 245));
+        let Some(first) = ink.next() else { continue };
+        let last = ink.next_back().unwrap_or(first);
+        let row = RectF {
+            left: first as f32 / sx,
+            right: (last + 1) as f32 / sx,
+            top: y as f32 / sy,
+            bottom: (y + 1) as f32 / sy,
+        };
+        if let Some(b) = blocks.last_mut().filter(|b| row.top - b.bottom < 7.) {
+            b.left = b.left.min(row.left);
+            b.right = b.right.max(row.right);
+            b.bottom = row.bottom;
+        } else {
+            blocks.push(row)
+        }
+    }
+    blocks
+}
+
+pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) -> Vec<RectF> {
+    let lines = crate::layout::lines(page, &area, &[]);
+    let blocks = blocks(page, area, raster);
+    let mut shots: Vec<RectF> = vec![];
+    let mut table_title = None;
+    for b in blocks {
+        let marks: Vec<_> = graphics.iter().filter_map(|r| intersect(*r, b)).collect();
+        let rules = marks
+            .iter()
+            .filter(|r| r.bottom - r.top < 3. && r.right - r.left > (b.right - b.left) * 0.45)
+            .count();
+        let visual = marks
+            .iter()
+            .any(|r| r.bottom - r.top > 15. && r.right - r.left > 15.)
+            || marks.len() >= 12
+            || rules >= 2;
+        let caption = lines
+            .iter()
+            .filter(|l| (l.bbox.y - b.top).abs() < 6.)
+            .find_map(|l| {
+                let mut words = l.text.split_whitespace();
+                let kind = words.next()?;
+                let number = words.next()?;
+                (number.ends_with([':', '.']) && number.starts_with(|c: char| c.is_ascii_digit()))
+                    .then_some(kind)
+            });
+        let title = table_title
+            .take()
+            .filter(|t: &RectF| b.top - t.bottom < 42.);
+        // For a borderless table, require a title and repeated gaps between cells.
+        let tabular = (title.is_some() || caption == Some("Table"))
+            && lines
+                .iter()
+                .filter(|line| {
+                    line.bbox.y >= b.top - 5.
+                        && line.bbox.y < b.bottom
+                        && line.spans.windows(2).any(|pair| {
+                            pair[1].x - pair[0].x - pair[0].width > line.dominant_font_size
+                        })
+                })
+                .count()
+                >= 2;
+        if let Some(prev) = shots.last_mut().filter(|prev| {
+            b.top - prev.bottom < 42.
+                && (matches!(caption, Some("Figure" | "Fig." | "Fig"))
+                    || b.top - prev.bottom < 12. && b.bottom - b.top < 10.)
+        }) {
+            *prev = union(*prev, b);
+        } else if visual || tabular {
+            shots.push(title.map_or(b, |t| union(t, b)));
+        } else if caption == Some("Table") {
+            table_title = Some(b);
+        }
+    }
+    for r in &mut shots {
+        r.left = (r.left - 2.).max(area.left);
+        r.right = (r.right + 2.).min(area.right);
+        r.top = (r.top - 2.).max(area.top);
+        r.bottom = (r.bottom + 2.).min(area.bottom);
+    }
+    shots
+}
+
+fn union(a: RectF, b: RectF) -> RectF {
+    RectF {
+        left: a.left.min(b.left),
+        right: a.right.max(b.right),
+        top: a.top.min(b.top),
+        bottom: a.bottom.max(b.bottom),
+    }
+}
