@@ -1,0 +1,3 @@
+*.pdf binary
+# Keep upstream license files verbatim.
+licenses/** -whitespace

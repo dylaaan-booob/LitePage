@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [10 10 310 410] /Resources << /Font << /F1 5 0 R >> /XObject << /Img 6 0 R >> >> >> >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 25 >>
+stream
+FF00000000FF00FF00FFFF00>
+endstream
+endobj
+7 0 obj
+<<  /Length 224 >>
+stream
+BT /F1 18 Tf 45 350 Td (A short paper) Tj ET
+BT /F1 12 Tf 45 310 Td (Before the experiment.) Tj ET
+q 160 0 0 100 65 170 cm /Img Do Q
+BT /F1 14 Tf 100 220 Td (Inside) Tj ET
+BT /F1 12 Tf 45 140 Td (After the experiment.) Tj ET
+endstream
+endobj
+8 0 obj
+<<  /Length 42 >>
+stream
+BT /F1 12 Tf 45 360 Td (Conclusions) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000215 00000 n 
+0000000278 00000 n 
+0000000341 00000 n 
+0000000411 00000 n 
+0000000603 00000 n 
+0000000879 00000 n 
+trailer
+<< /Root 1 0 R /Size 9 >>
+startxref
+972
+%%EOF
