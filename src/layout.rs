@@ -1,4 +1,4 @@
-use crate::captions::{Caption, Captions, caption_kind};
+use crate::captions::{Caption, Captions};
 use image::RgbImage;
 use liteparse::{
     stages::project_for_markdown,
@@ -254,9 +254,25 @@ pub fn regions(
         // columns of panels. Keep the plate intact if it contains no prose.
         if area.right - area.left == page.page_width
             && area.bottom - area.top < 72.
-            && matches!(ordered.first(), Some(Region::Text(l)) if caption_kind(&l.text) == Some(Caption::Figure))
-            && !output.is_empty()
+            && let Some(Region::Text(line)) = ordered.first()
             && output.iter().all(|r| matches!(r, Region::Screenshot(_)))
+            && let Some(plate) = output
+                .iter()
+                .filter_map(|region| match region {
+                    Region::Screenshot(rect) => Some(*rect),
+                    Region::Text(_) => None,
+                })
+                .reduce(crate::figures::union)
+            && captions.classify(
+                line,
+                &RectF {
+                    left: line.bbox.x,
+                    right: line.bbox.x + line.bbox.width,
+                    top: line.bbox.y,
+                    bottom: ordered.last().map(top).unwrap() + line.bbox.height,
+                },
+                &plate,
+            ) == Some(Caption::Figure)
         {
             output.clear();
             output.push(Region::Screenshot(RectF {
