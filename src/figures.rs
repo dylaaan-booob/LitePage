@@ -138,7 +138,7 @@ pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) ->
     let blocks = blocks(page, area, raster);
     let mut shots: Vec<RectF> = vec![];
     let mut table_title = None;
-    for b in blocks {
+    for (i, &b) in blocks.iter().enumerate() {
         let marks: Vec<_> = graphics.iter().filter_map(|r| intersect(*r, b)).collect();
         let rules = marks
             .iter()
@@ -149,21 +149,31 @@ pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) ->
             .any(|r| r.bottom - r.top > 15. && r.right - r.left > 15.)
             || marks.len() >= 12
             || rules >= 2;
-        let caption = lines
-            .iter()
-            .filter(|l| (l.bbox.y - b.top).abs() < 6.)
-            .find_map(|l| {
-                let mut words = l.text.split_whitespace();
-                let kind = words.next()?;
-                let number = words.next()?;
-                (number.ends_with([':', '.']) && number.starts_with(|c: char| c.is_ascii_digit()))
+        let caption_at = |b: &RectF| {
+            lines
+                .iter()
+                .filter(|l| l.bbox.y >= b.top - 6. && l.bbox.y < b.bottom && l.bbox.y < b.top + 28.)
+                .find_map(|l| {
+                    let mut words = l.text.split_whitespace();
+                    let kind = words.next()?;
+                    let number = words.next()?;
+                    (matches!(kind, "Figure" | "Fig." | "Fig" | "Table")
+                        && words.next().is_some()
+                        && number.ends_with([':', '.'])
+                        && number.starts_with(|c: char| c.is_ascii_digit()))
                     .then_some(kind)
-            });
+                })
+        };
+        let caption = caption_at(&b);
+        // Some publishers put a table caption below the last row.
+        let below = blocks
+            .get(i + 1)
+            .is_some_and(|next| next.top - b.bottom < 42. && caption_at(next) == Some("Table"));
         let title = table_title
             .take()
             .filter(|t: &RectF| b.top - t.bottom < 42.);
         // For a borderless table, require a title and repeated gaps between cells.
-        let tabular = (title.is_some() || caption == Some("Table"))
+        let tabular = (below || title.is_some() || caption == Some("Table"))
             && lines
                 .iter()
                 .filter(|line| {
@@ -177,8 +187,12 @@ pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) ->
                 >= 2;
         if let Some(prev) = shots.last_mut().filter(|prev| {
             b.top - prev.bottom < 42.
-                && (matches!(caption, Some("Figure" | "Fig." | "Fig"))
-                    || b.top - prev.bottom < 12. && b.bottom - b.top < 10.)
+                && (caption.is_some()
+                    || b.bottom - b.top < 10.
+                        && (b.top - prev.bottom < 12.
+                            || lines
+                                .iter()
+                                .any(|l| (l.bbox.y - b.top).abs() < 6. && l.text.starts_with('('))))
         }) {
             *prev = union(*prev, b);
         } else if visual
