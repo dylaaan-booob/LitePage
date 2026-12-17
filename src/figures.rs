@@ -174,6 +174,7 @@ pub fn shots(
     }
     let mut shots: Vec<RectF> = vec![];
     let mut table_title = None;
+    let mut captioned = false;
     let mut panel_start = None;
     for (i, &b) in blocks.iter().enumerate() {
         let marks: Vec<_> = graphics.iter().filter_map(|r| intersect(*r, b)).collect();
@@ -191,6 +192,16 @@ pub fn shots(
                 .iter()
                 .filter(|l| l.bbox.y >= b.top - 5. && l.bbox.y < b.bottom && l.bbox.y < b.top + 28.)
                 .find(|l| caption_kind(&l.text).is_some())?;
+            // A wrapped sentence can put a punctuated reference at the
+            // left margin. Panel names above a caption may differ in style.
+            if let Some(start) = first(b)
+                && start.bbox.y < line.bbox.y
+                && (start.bbox.x - line.bbox.x).abs() < line.dominant_font_size
+                && (start.dominant_font_size - line.dominant_font_size).abs() < 0.5
+                && !start.text.starts_with('(')
+            {
+                return None;
+            }
             captions.classify(line, b, visual)
         };
         let adjacent = shots.last().filter(|p| b.top - p.bottom < 42.);
@@ -218,7 +229,7 @@ pub fn shots(
         let previous = panel_start.take();
         if let Some(prev) = shots.last_mut().filter(|prev| {
             b.top - prev.bottom < 42.
-                && (caption.is_some()
+                && (caption.is_some() && (!captioned || visual || tabular)
                     || b.bottom - b.top < 10.
                         && !first(&b).is_some_and(|l| caption_kind(&l.text).is_some())
                         && (b.top - prev.bottom < 12.
@@ -227,6 +238,7 @@ pub fn shots(
                                 .any(|l| (l.bbox.y - b.top).abs() < 6. && l.text.starts_with('('))))
         }) {
             *prev = union(*prev, b);
+            captioned |= caption.is_some();
             if caption == Some(Caption::Figure)
                 && let Some(start) = previous
             {
@@ -259,6 +271,7 @@ pub fn shots(
                         .unwrap_or(shots.len()),
                 );
             }
+            captioned = title.is_some() || caption.is_some();
             shots.push(title.map_or(b, |t| union(t, b)));
         } else if caption == Some(Caption::Table) {
             table_title = Some(b);

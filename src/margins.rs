@@ -109,6 +109,7 @@ fn page_number(page: &Page, line: &ProjectedLine) -> bool {
 struct Band {
     area: RectF,
     lines: Vec<ProjectedLine>,
+    marks: Vec<(u32, u32, Rgb<u8>)>,
     omit: bool,
 }
 impl Band {
@@ -122,36 +123,46 @@ impl Band {
         if lines.is_empty() {
             return None;
         }
+        // Matching text alone cannot distinguish a running footer from
+        // successive plots with identical labels. Compare the remaining ink.
+        let (sx, sy) = layout::scale(page, image);
+        let mut marks = Vec::new();
+        for (_, row) in image
+            .enumerate_rows()
+            .take((area.bottom * sy) as usize)
+            .skip((area.top * sy) as usize)
+        {
+            for (x, y, p) in row {
+                if layout::has_ink(&p.0)
+                    && !lines.iter().flat_map(|l| &l.spans).any(|t| {
+                        (t.x - 2. ..=t.x + t.width + 2.).contains(&(x as f32 / sx))
+                            && (t.y - 2. ..=t.y + t.height + 2.).contains(&(y as f32 / sy))
+                    })
+                {
+                    marks.push((x, y, *p));
+                }
+            }
+        }
         let mut omit = false;
         if let [line] = lines.as_slice()
             && number(&line.text).is_some()
         {
-            // A scale label can coincide with the page number. Require the
-            // number itself to account for the visible ink of a numeric band.
-            let (sx, sy) = layout::scale(page, image);
-            let b = &line.bbox;
-            let rows = image
-                .enumerate_rows()
-                .take((area.bottom * sy) as usize)
-                .skip((area.top * sy) as usize);
-            let xs = (b.x - 2.)..=(b.x + b.width + 2.);
-            let ys = (b.y - 2.)..=(b.y + b.height + 2.);
-            for (_, mut row) in rows {
-                if row.any(|(x, y, p)| {
-                    layout::has_ink(&p.0)
-                        && (!xs.contains(&(x as f32 / sx)) || !ys.contains(&(y as f32 / sy)))
-                }) {
-                    return None;
-                }
+            if !marks.is_empty() {
+                return None;
             }
             omit = footer && page_number(page, line);
         }
-        Some(Self { area, lines, omit })
+        Some(Self {
+            area,
+            lines,
+            marks,
+            omit,
+        })
     }
 
     fn repeats(&self, other: &Self, distance: usize) -> bool {
         let mut changed = false;
-        if self.lines.len() != other.lines.len() {
+        if self.lines.len() != other.lines.len() || self.marks != other.marks {
             return false;
         }
         for (a, b) in self.lines.iter().zip(&other.lines) {

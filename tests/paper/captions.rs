@@ -20,8 +20,21 @@ fn numbered_title_and_complete_description_stay_with_table() {
 #[test]
 fn centered_caption_belongs_to_both_panels() {
     let (out, md) = convert(Path::new("tests/fixtures/panels.pdf"));
-    ordered(&md, &["A pair", "![", "Figure 1 shows"]);
+    ordered(
+        &md,
+        &[
+            "A pair",
+            "![",
+            "We report the complete",
+            "We next discuss",
+            "Further discussion",
+        ],
+    );
     assert!(!md.contains("Two samples"));
+    ordered(
+        page_text(&md, 2),
+        &["Another chart", "![", "We compare", "Figure 1. The pattern"],
+    );
     let image = image::open(out.path().join(image_paths(&md).next().unwrap()))
         .unwrap()
         .to_rgb8();
@@ -71,4 +84,16 @@ fn keeps_discussion_and_wrapped_figure_references_in_prose() {
         ],
     );
     ordered(page_text(&md, 18), &["Table 8 summarizes"]);
+}
+
+#[test]
+fn centered_number_alone_stays_with_table() {
+    let (out, md) = convert(Path::new("tests/fixtures/title.pdf"));
+    ordered(&md, &["Table I shows", "![", "A discussion"]);
+    assert!(!md.contains("TABLE"), "{md}");
+    let image = image::open(out.path().join(image_paths(&md).next().unwrap()))
+        .unwrap()
+        .to_rgb8();
+    assert!(image.pixels().any(|p| p.0 == [255, 0, 0]));
+    assert!(image.pixels().any(|p| p.0 == [0, 0, 0]));
 }

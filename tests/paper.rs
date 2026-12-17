@@ -461,3 +461,17 @@ fn number_next_to_a_colour_scale_does_not_remove_the_scale() {
 }
 #[path = "paper/paint.rs"]
 mod paint;
+
+#[test]
+fn different_plots_with_the_same_margin_label_survive() {
+    let (out, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    for n in [6, 7] {
+        let page = page_text(&md, n);
+        ordered(page, &["Measurement", "!["]);
+        let plot = image::open(out.path().join(image_paths(page).next().unwrap()))
+            .unwrap()
+            .to_rgb8();
+        assert!(plot.pixels().any(|p| p.0 == [0, 0, 255]));
+        assert!(plot.pixels().any(|p| p.0 == [0, 0, 0]));
+    }
+}
