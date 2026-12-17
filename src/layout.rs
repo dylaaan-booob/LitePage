@@ -150,6 +150,7 @@ pub fn regions(
         }
         let mut shots = crate::figures::shots(page, area, &graphics, raster);
         crate::equations::append(page, &area, &mut shots);
+        let shots = resolve(page, area, raster, shots);
         let mut ordered: Vec<_> = lines(page, &area, &shots)
             .into_iter()
             .map(Region::Text)
@@ -162,5 +163,49 @@ pub fn regions(
         ordered.sort_by(|a, b| top(a).total_cmp(&top(b)));
         output.extend(ordered);
     }
+    // A page of plates with only a page number left is better read intact.
+    let mut visual_area = 0.;
+    for region in &output {
+        match region {
+            Region::Text(line) if line.text.chars().any(char::is_alphabetic) => return Ok(output),
+            Region::Text(_) => (),
+            Region::Screenshot(r) => visual_area += (r.right - r.left) * (r.bottom - r.top),
+        }
+    }
+    if visual_area > page.page_width * page.page_height / 4. {
+        return Ok(vec![Region::Screenshot(viewport(page))]);
+    }
     Ok(output)
+}
+
+// Snap both edges outwards to blank scanlines in this column or band.
+// Merging after expansion gives overlapping candidates one text owner.
+fn resolve(page: &Page, area: RectF, raster: &RgbImage, mut shots: Vec<RectF>) -> Vec<RectF> {
+    let sx = raster.width() as f32 / page.page_width;
+    let sy = raster.height() as f32 / page.page_height;
+    let left = (area.left * sx).round() as u32;
+    let right = (area.right * sx).round() as u32;
+    let ink = |y| (left..right).any(|x| raster.get_pixel(x, y).0.iter().any(|&v| v < 245));
+    for shot in &mut shots {
+        let mut first = (shot.top * sy).floor() as u32;
+        let mut end = (shot.bottom * sy).ceil() as u32;
+        while first > (area.top * sy).ceil() as u32 && ink(first) {
+            first -= 1;
+        }
+        while end < (area.bottom * sy).floor() as u32 && ink(end - 1) {
+            end += 1;
+        }
+        shot.top = first as f32 / sy;
+        shot.bottom = end as f32 / sy;
+    }
+    shots.sort_by(|a, b| a.top.total_cmp(&b.top));
+    let mut merged: Vec<RectF> = vec![];
+    for shot in shots {
+        if let Some(prev) = merged.last_mut().filter(|prev| prev.bottom >= shot.top) {
+            *prev = crate::figures::union(*prev, shot);
+        } else {
+            merged.push(shot)
+        }
+    }
+    merged
 }

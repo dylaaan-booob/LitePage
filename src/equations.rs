@@ -88,7 +88,7 @@ pub fn append(page: &Page, area: &RectF, shots: &mut Vec<RectF>) {
         }
         let top = (first.bbox.y - 0.2 * em).max(area.top);
         let bottom = (bottom + 0.2 * em).min(area.bottom);
-        if shots.iter().any(|s| s.top < bottom && s.bottom > top) {
+        if shots.iter().any(|s| s.top <= top && s.bottom >= bottom) {
             continue;
         }
         if let Some(prev) = displays.last_mut()
