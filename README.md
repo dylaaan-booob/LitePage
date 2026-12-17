@@ -38,6 +38,8 @@ cargo test --locked -- --include-ignored
 
 ## 上游与署名
 
+选型时的许可调查、适用版本和分发前检查项见 [LiteParse 与 PDFium 闭源商用研究](docs/research/liteparse-pdfium.md)。
+
 LitePage 使用 LlamaIndex 的 [LiteParse](https://github.com/run-llama/liteparse/tree/b889fb54bcef7b7a98f5aa341d6020ae35780d77) 2.25.0 和同仓库的 PDFium Rust 绑定 1.18.0。[固定 fork 提交](https://github.com/dylaaan-booob/liteparse/commit/a7886db54f53b8c28e800ae9efac44e5eb047d0d) 只修改 `tex_math::emitted`，不再输出 TeX 替换项，也不消耗原始字符。上游候选计算仍保留。见 [Apache License 2.0](licenses/LiteParse.txt)。
 
 构建关闭 LiteParse 默认特性。转换只使用本地打开、原生提取、组行和 PDFium 对象及渲染接口，不进入 OCR 或模型阶段。
