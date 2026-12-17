@@ -373,3 +373,37 @@ fn displayed_order_survives_rotation_with_and_without_labels_in_the_crop() {
 
 #[path = "paper/arxiv.rs"]
 mod arxiv;
+
+#[test]
+fn separated_page_numbers_are_omitted_but_uncertain_numbers_remain() {
+    let (_, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    assert_eq!(page_text(&md, 1).trim(), "Observation 1.");
+    ordered(page_text(&md, 2), &["Observation 2.", "2024"]);
+    ordered(page_text(&md, 3), &["Observation 3.", "Note 42"]);
+    assert!(!page_text(&md, 4).contains("Page 4"));
+}
+
+#[test]
+fn alternating_headers_and_rules_are_omitted_from_the_start() {
+    let (_, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    assert!(
+        !md.contains("Proceedings") && !page_text(&md, 3).contains("!["),
+        "{md}"
+    );
+    ordered(page_text(&md, 2), &["Study 15", "Observation 2."]);
+    ordered(page_text(&md, 4), &["Study 20", "Observation 4."]);
+}
+
+#[test]
+fn number_next_to_a_colour_scale_does_not_remove_the_scale() {
+    let (out, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    let page = page_text(&md, 5);
+    ordered(page, &["Colour scale", "!["]);
+    assert!(image_paths(page).any(|path| {
+        image::open(out.path().join(path))
+            .unwrap()
+            .to_rgb8()
+            .pixels()
+            .any(|p| p.0 == [0, 0, 255])
+    }));
+}

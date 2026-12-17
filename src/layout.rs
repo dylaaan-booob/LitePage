@@ -40,7 +40,7 @@ pub fn contains(area: &RectF, item: &TextItem) -> bool {
 
 /// Project only this part of the page. Half-open boundaries assign each
 /// native item to one column or band. Screenshots own their text first.
-fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
+pub fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
     let mut local = page.clone();
     local
         .text_items
