@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>题注与正文引用 · 逻辑原型</title>
+<style>body{margin:6vh auto;padding:0 4%;max-width:900px;color:#213433;font:16px/1.7 system-ui;background:#f5f6f3}main{padding:22px;background:white;border-radius:12px}button{font:inherit;margin:4px 6px 4px 0;padding:6px 13px;border:1px solid #bdd2cc;border-radius:8px;background:white;cursor:pointer}button[aria-pressed=true],#step{background:#096961;color:white}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:10px 4px;border-bottom:1px solid #ddd}b,small{color:#096961}h1,h3{margin:8px 0}#reason{background:#e6f3ee;padding:12px}small{letter-spacing:2px}</style>
+<small>LITEPAGE　/　逻辑原型</small><h1>哪些文字应当随图表保留？</h1>
+<p>比较局部版面与全文格式。按图、表分别看同编号候选，观察哪一轮能安全缩小选择范围。这里只模拟归属，不重建实际裁图。</p>
+<nav id="tabs"></nav><main><h3 id="title"></h3><p id="intro"></p><div id="actions"></div><p id="reason"></p>
+<table><thead><tr><th>行首</th><th>字号 / 样式</th><th>局部关系</th><th>处理</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="note"></p><button id="step"></button></main>
+<script>
+function decide(data,mode){
+ const feature=[null,null,r=>r.label.endsWith('.'),r=>r.label.endsWith(':'),r=>r.size<10,r=>r.bold,r=>r.label.startsWith('TABLE')][mode]
+ const hit=feature?data.filter(feature):data
+ const empty=[...new Set(data.map(r=>r.id))].filter(id=>!hit.some(r=>r.id===id))
+ const apply=feature&&!empty.length&&hit.length<data.length
+ return {reason:empty.length?'拒绝过滤，以下组会被清空　'+empty.join('、'):apply?'通过过滤，排除 '+(data.length-hit.length)+' 处。剩余候选仍需局部支持。':feature?'没有缩小候选范围，维持局部判断。':mode?'仅将局部归属明确的完整题注随图表保留。':'演示只看编号和邻近关系的风险。',results:data.map(r=>apply&&!hit.includes(r)?'排除候选，保留文字':(mode===0?r.near:r.clear)?'随图表保留':'保留文字')}
+}
+</script>
+<script>
+const cases=[
+['MobileNets','第 6 页图 5，两处行首相同。前一幅截图下方约 38 pt 处已经是正文。','实际放宽入口后，连讨论表 8、表 9 的段落也进入截图。距离只用于说明样本。',[['图5','Figure 5.',9,0,'图下约 11 pt',1,1],['图5','Figure 5',10,0,'图下约 38 pt，另起段',1,0]],[1,2,4]],
+['ViT','第 17 页图 9，题注与正文引用同字号。','引用在段末，句点结束的是正文。全文图题用冒号。',[['图9','Figure 9:',10,0,'图下两行',1,1],['图9','Figure 9.',10,0,'前句续行',1,0],['图5','Figure 5:',10,0,'第 7 页图下',1,1]],[4,2,3]],
+['无标点表题','假设表题用全大写，编号单独成行，下一行才是说明。','示意数据。编号、说明、表格一起保留。正文引用仍按原顺序输出。',[['表I','TABLE I',9,1,'下接说明和表格',1,1],['表I','Table I',10,0,'另起正文',1,0],['表II','TABLE II',9,1,'紧邻表格',1,1]],[2,5,6]],
+['混合格式','假设第一张表有题注和引用，第二张表只找到引用。','即使每组都有候选，仍不能据此把引用提升为题注。两种写法都可能出现在正文中。',[['表I','TABLE I',9,1,'紧邻表格',1,1],['表I','Table I.',10,0,'段中续行',0,0],['表II','Table II.',10,0,'无相邻表格',0,0]],[6,2,1]]]
+const $=id=>document.getElementById(id),modes=['只看邻近','局部判断','句点','冒号','小于 10 pt','粗体','大写 TABLE']
+let index=0,step=0
+function render(mode){
+ const [name,desc,note,items,path]=cases[index],data=items.map(([id,label,size,bold,pos,near,clear])=>({id,label,size,bold,pos,near,clear}))
+ const view=decide(data,mode)
+ $('title').textContent=name;$('intro').textContent=desc;$('note').textContent=note
+ $('reason').textContent=view.reason
+ $('rows').innerHTML=data.map((r,i)=>'<tr><td>'+r.label+'</td><td>'+r.size+' pt '+(r.bold?'粗体':index<2?'':'常规')+'</td><td>'+r.pos+'</td><td><b>'+view.results[i]+'</b></td></tr>').join('')
+ for(const [key,list,active] of [['tabs',cases.map(x=>x[0]),index],['actions',modes,mode]]){
+ $(key).replaceChildren(...list.map((s,i)=>{let b=document.createElement('button');b.textContent=s;b.setAttribute('aria-pressed',i===active);b.onclick=()=>{if(key==='tabs'){index=i;step=0;render(0)}else render(i)};return b}))}
+ $('step').textContent=step===path.length?'重新演示':'演示 '+(step+1)+' / '+path.length+'　'+modes[path[step]]
+ $('step').onclick=()=>{if(step===path.length){step=0;render(0)}else render(path[step++])}
+}
+render(0)
+</script></html>
