@@ -1,3 +1,4 @@
+mod captions;
 mod equations;
 mod figures;
 mod layout;
@@ -27,7 +28,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(output.join("images"))?;
     let mut md = String::new();
     let gutter = layout::gutter(&pages);
-    for page in pages {
+    let captions = captions::Captions::new(&pages);
+    for page in &pages {
         md.push_str(&format!("<!-- Page {} -->\n\n", page.page_number));
         let source = document.page(page.page_number as i32 - 1)?;
         let bitmap = source.render(144.)?;
@@ -37,7 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             bitmap.to_rgb(),
         )
         .ok_or("invalid bitmap")?;
-        for (i, region) in regions(&page, &source, &raster, gutter)?
+        for (i, region) in regions(page, &source, &raster, gutter, &captions)?
             .into_iter()
             .enumerate()
         {
@@ -48,7 +50,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 Region::Screenshot(rect) => {
                     let path = format!("images/{}-{}.png", page.page_number, i + 1);
-                    crop(&raster, &page, &rect).save(output.join(&path))?;
+                    crop(&raster, page, &rect).save(output.join(&path))?;
                     md.push_str(&format!("\n![Page {}]({path})\n\n", page.page_number));
                 }
             }

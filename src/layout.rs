@@ -1,4 +1,4 @@
-use crate::figures::{Caption, caption_kind};
+use crate::captions::{Caption, Captions, caption_kind};
 use image::RgbImage;
 use liteparse::{
     stages::project_for_markdown,
@@ -192,6 +192,7 @@ pub fn regions(
     source: &pdfium::Page,
     raster: &RgbImage,
     gutter: Option<f32>,
+    captions: &Captions,
 ) -> Result<Vec<Region>, Box<dyn std::error::Error>> {
     let graphics = crate::figures::graphics(source, viewport(page))?;
     let mut output = vec![];
@@ -204,7 +205,7 @@ pub fn regions(
             continue;
         }
         let mut rows = lines(page, &area, &[]);
-        let mut shots = crate::figures::shots(page, area, &graphics, raster, &rows);
+        let mut shots = crate::figures::shots(page, area, &graphics, raster, &rows, captions);
         crate::equations::append(page, &area, &mut rows, &mut shots);
         let shots = resolve(page, area, raster, shots);
         let mut ordered: Vec<_> = lines(page, &area, &shots)

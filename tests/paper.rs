@@ -326,3 +326,6 @@ fn keeps_roman_table_captions_with_their_tables() {
         ],
     );
 }
+
+#[path = "paper/captions.rs"]
+mod captions;
