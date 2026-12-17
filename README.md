@@ -41,3 +41,5 @@ LitePage 使用 LlamaIndex 的 [LiteParse](https://github.com/run-llama/litepars
 构建关闭 LiteParse 默认特性。转换只使用本地打开、原生提取、组行和 PDFium 对象及渲染接口，不进入 OCR 或模型阶段。
 
 PDFium 采用 [run-llama/pdfium-binaries chromium/8193](https://github.com/run-llama/pdfium-binaries/releases/tag/chromium%2F8193)。[许可及第三方声明](licenses/pdfium/) 原样取自 pdfium-mac-arm64.tgz，SHA-256 为 `aa30b19e440283100ca716ed3f9cd920a2069e52de0dfbcfc614ab3f21df6ff8`。发行时需根据实际平台、依赖和交付文件复核。
+
+完整论文集的复现步骤、首次结果、视觉检查及耗时见[整篇论文验收](docs/acceptance.md)。

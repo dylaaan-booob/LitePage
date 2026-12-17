@@ -71,19 +71,33 @@ pub fn gutter(pages: &[Page]) -> Option<f32> {
 fn areas(page: &Page, raster: &RgbImage, gutter: Option<f32>) -> Vec<RectF> {
     let view = viewport(page);
     let Some(mid) = gutter else { return vec![view] };
-    let x = mid * view.right;
+
     let scale = raster.height() as f32 / view.bottom;
     let center = (mid * raster.width() as f32) as usize;
+    let x = mid * view.right;
     let mut bands: Vec<(RectF, bool)> = vec![];
     let mut end = 0;
+    // Vertical marginal text can interrupt an otherwise wide gap between
+    // author affiliations and columns. Still cut only on a fully blank row.
     let stride = raster.width() as usize * 3;
+    let margin = raster.width() as usize / 16 * 3;
+    let mut blank = None;
+    let mut start = 0;
     for (y, row) in raster.as_raw().chunks_exact(stride).enumerate() {
-        if !row.iter().any(|v| *v < 245) {
+        if !row[margin..stride - margin].iter().any(|v| *v < 245) {
+            if !row.iter().any(|v| *v < 245) {
+                if blank.is_none_or(|(a, b)| y + 1 - start > b - a) {
+                    blank = Some((start, y + 1));
+                }
+            } else {
+                start = y + 1;
+            }
             continue;
         }
-        if bands.is_empty() || (y - end) as f32 > 9. * scale {
+        if bands.is_empty() || (blank.is_some() && (y - end) as f32 > 9. * scale) {
             let top = if let Some((prev, _)) = bands.last_mut() {
-                prev.bottom = (y + end) as f32 / (2. * scale);
+                let (first, last) = blank.unwrap();
+                prev.bottom = (first + last) as f32 / (2. * scale);
                 prev.bottom
             } else {
                 0.
@@ -93,7 +107,41 @@ fn areas(page: &Page, raster: &RgbImage, gutter: Option<f32>) -> Vec<RectF> {
         let from = center.saturating_sub(3) * 3;
         let to = ((center + 4) * 3).min(row.len());
         bands.last_mut().unwrap().1 |= row[from..to].iter().any(|v| *v < 245);
+        blank = None;
+        start = y + 1;
         end = y + 1;
+    }
+    if bands.is_empty() {
+        return vec![view];
+    }
+    // A table can protrude into the paper-wide gutter and make the
+    // entire page look spanning. Require clear space down the whole
+    // page before moving the split.
+    if bands.iter().all(|(_, across)| *across) {
+        let width = raster.width() as usize;
+        let radius = width / 50;
+        let gap = (center.saturating_sub(radius)..=center + radius)
+            .filter(|&x| x >= 3 && x + 3 < width)
+            .filter(|&x| {
+                raster
+                    .as_raw()
+                    .chunks_exact(stride)
+                    .all(|row| row[(x - 3) * 3..(x + 4) * 3].iter().all(|&v| v >= 245))
+            })
+            .min_by_key(|x| x.abs_diff(center));
+        if let Some(gap) = gap {
+            let split = gap as f32 * view.right / width as f32;
+            return vec![
+                RectF {
+                    right: split,
+                    ..view
+                },
+                RectF {
+                    left: split,
+                    ..view
+                },
+            ];
+        }
     }
     let mut result = vec![];
     let mut it = bands.into_iter().peekable();
@@ -161,7 +209,22 @@ pub fn regions(
             Region::Screenshot(rect) => rect.top,
         };
         ordered.sort_by(|a, b| top(a).total_cmp(&top(b)));
-        output.extend(ordered);
+        // A shared caption can form its own spanning band below two
+        // columns of panels. Keep the plate intact if it contains no prose.
+        if area.right - area.left == page.page_width
+            && area.bottom - area.top < 72.
+            && matches!(ordered.first(), Some(Region::Text(l)) if l.text.starts_with("Figure "))
+            && !output.is_empty()
+            && output.iter().all(|r| matches!(r, Region::Screenshot(_)))
+        {
+            output.clear();
+            output.push(Region::Screenshot(RectF {
+                bottom: area.bottom,
+                ..viewport(page)
+            }));
+        } else {
+            output.extend(ordered);
+        }
     }
     // A page of plates with only a page number left is better read intact.
     let mut visual_area = 0.;

@@ -125,5 +125,5 @@ fn display(block: &[ProjectedLine], bars: usize) -> bool {
             .matches(['=', '+', '∑', '∈', '∼', '≤', '≥', '∇', '∫', '→', '≈'])
             .count();
     }
-    (operators > 0 && words <= operators) || (bars >= 3 && operators >= 3)
+    (operators > 0 && words <= operators + usize::from(bars > 0)) || (bars >= 3 && operators >= 3)
 }
