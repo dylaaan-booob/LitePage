@@ -1,0 +1,26 @@
+# LitePage
+
+使用 Rust 工具链在本地转换整篇 PDF。首次构建需要下载依赖和配套的 PDFium 动态库。
+
+```sh
+cargo run --release --locked -- paper.pdf output
+```
+
+每篇论文使用独立的输出目录。按 `output/paper.md` 的顺序读取正文和相对引用的 `images/*.png`。再次使用同一目录会覆盖同名文件，旧图片可能留在目录里。
+
+## 验收
+
+```sh
+cargo test --locked
+TRANSFORMER_PDF=/path/to/1706.03762.pdf cargo test --locked -- --include-ignored
+```
+
+两页自制 PDF 用不同颜色的象限标明方向，在位图上叠放原生文字。测试从转换后的 Markdown 检查标题、正文、图文顺序、页序和重复，解码引用图片核对颜色与文字墨迹。第二条命令另用本地 [Transformer 论文](https://arxiv.org/abs/1706.03762) 检查第 4 页的普通英文。视觉验收时将原页和按引用展开图片的 Markdown 并排，检查截图边界、图内标注及邻近正文。
+
+## 上游与署名
+
+LitePage 使用 LlamaIndex 的 [LiteParse](https://github.com/run-llama/liteparse/tree/b889fb54bcef7b7a98f5aa341d6020ae35780d77) 2.25.0 和同仓库的 PDFium Rust 绑定 1.18.0。[固定 fork 提交](https://github.com/dylaaan-booob/liteparse/commit/a7886db54f53b8c28e800ae9efac44e5eb047d0d) 只修改 `tex_math::emitted`，不再输出 TeX 替换项，也不消耗原始字符。上游候选计算仍保留。见 [Apache License 2.0](licenses/LiteParse.txt)。
+
+构建关闭 LiteParse 默认特性。转换只使用本地打开、原生提取、组行和 PDFium 对象及渲染接口，不进入 OCR 或模型阶段。
+
+PDFium 采用 [run-llama/pdfium-binaries chromium/8193](https://github.com/run-llama/pdfium-binaries/releases/tag/chromium%2F8193)。[许可及第三方声明](licenses/pdfium/) 原样取自 pdfium-mac-arm64.tgz，SHA-256 为 `aa30b19e440283100ca716ed3f9cd920a2069e52de0dfbcfc614ab3f21df6ff8`。发行时需根据实际平台、依赖和交付文件复核。

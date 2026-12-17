@@ -1,0 +1,13 @@
+[package]
+name = "litepage"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+liteparse = { git = "https://github.com/dylaaan-booob/liteparse", rev = "a7886db54f53b8c28e800ae9efac44e5eb047d0d", default-features = false }
+pdfium = { package = "liteparse-pdfium", git = "https://github.com/dylaaan-booob/liteparse", rev = "a7886db54f53b8c28e800ae9efac44e5eb047d0d", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[dev-dependencies]
+tempfile = "3"
