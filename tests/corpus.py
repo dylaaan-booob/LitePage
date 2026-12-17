@@ -34,26 +34,43 @@ def normal(text):
     return re.sub("[^a-z]", "", unicodedata.normalize("NFKC", text).lower())
 
 
-def inspect(name, source, output):
+def read_pages(output):
     md = (output / "paper.md").read_text()
     parts = re.split(r"<!-- Page (\d+) -->", md)
-    assert not parts[0] and list(map(int, parts[1::2])) == list(range(1, len(source) + 1))
-    pages = dict(enumerate(parts[2::2], 1))
+    numbers = list(map(int, parts[1::2]))
+    if parts[0] or not numbers or numbers != sorted(set(numbers)):
+        raise ValueError(f"{output}/paper.md: invalid or unordered page markers {numbers}")
+    return dict(zip(numbers, parts[2::2]))
+
+
+def page_items(output, number, body):
+    """Yield text lines and image paths in LitePage reading order."""
+    for line in body.splitlines():
+        if match := re.fullmatch(rf"!\[Page {number}\]\(([^)]+)\)", line):
+            yield output / match[1]
+        elif "![" in line:
+            raise ValueError(f"{output}/paper.md page {number}: invalid reference {line}")
+        elif line.strip():
+            yield line
+
+
+def inspect(name, source, output):
+    pages = read_pages(output)
+    assert list(pages) == list(range(1, len(source) + 1))
     seen = set()
     full = []
     for number, body in pages.items():
         assert body.strip(), (name, number)
-        paths = re.findall(rf"!\[Page {number}\]\(([^)]+)\)", body)
-        assert len(paths) == body.count("![")
         width, height = source[number - 1].get_size()
-        for path in paths:
-            image = output / path
+        for image in page_items(output, number, body):
+            if isinstance(image, str):
+                continue
             assert image not in seen
             seen.add(image)
             with Image.open(image) as shot:
                 shot.load()
                 if abs(shot.width / width - shot.height / height) < 0.003 and shot.width >= width:
-                    assert body.strip() == f"![Page {number}]({path})", (name, number)
+                    assert body.strip() == f"![Page {number}]({image.relative_to(output)})", (name, number)
                     original = source[number - 1].render(scale=shot.width / width).to_pil()
                     assert original.size == shot.size
                     diff = ImageChops.difference(original.convert("RGB"), shot.convert("RGB"))

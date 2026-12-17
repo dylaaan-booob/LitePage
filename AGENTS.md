@@ -11,3 +11,7 @@
 ### Domain docs
 
 采用单一上下文（single-context），使用 `GLOSSARY.md` 和 `docs/adr/`。见 `docs/agents/domain.md`。
+
+### 验收与原型对照
+
+整篇论文回归、转换结果比较及原页视觉对照见[验收方法](docs/acceptance.md)。
