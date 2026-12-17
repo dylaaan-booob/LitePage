@@ -213,3 +213,110 @@ fn keeps_borderless_table_rows_together() {
 }
 #[path = "paper/equations.rs"]
 mod equations;
+
+#[test]
+fn preserves_isolated_trace_without_native_text() {
+    let (out, md) = convert(Path::new("tests/fixtures/trace.pdf"));
+    let trace = md
+        .split_once("red trace")
+        .unwrap()
+        .1
+        .split_once("response dips")
+        .unwrap()
+        .0;
+    let path = trace
+        .split_once("](")
+        .expect("trace image")
+        .1
+        .split_once(')')
+        .unwrap()
+        .0;
+    assert!(
+        image::open(out.path().join(path))
+            .unwrap()
+            .to_rgb8()
+            .pixels()
+            .any(|p| p.0 == [255, 0, 0])
+    );
+}
+
+#[test]
+fn keeps_extended_marks_with_the_expression() {
+    let (out, md) = convert(Path::new("tests/fixtures/limits.pdf"));
+    let expr = md
+        .split_once("Before the expression.")
+        .unwrap()
+        .1
+        .split_once("After the expression.")
+        .unwrap()
+        .0;
+    assert!(!md.contains("x = y"));
+    let path = expr.split_once("](").unwrap().1.split_once(')').unwrap().0;
+    let img = image::open(out.path().join(path)).unwrap().to_rgb8();
+    assert!(
+        img.pixels().any(|p| p.0 == [255, 0, 0]),
+        "lost lower end of the mark"
+    );
+    assert!(img.pixels().any(|p| p.0 == [0, 0, 255]));
+}
+
+#[test]
+fn dense_plate_page_is_replaced_in_place() {
+    let (out, md) = convert(Path::new("tests/fixtures/plates.pdf"));
+    let page = md
+        .split_once("Before the plates.")
+        .unwrap()
+        .1
+        .split_once("After the plates.")
+        .unwrap()
+        .0;
+    let page = page
+        .split_once("<!-- Page 2 -->")
+        .unwrap()
+        .1
+        .split_once("<!-- Page 3 -->")
+        .unwrap()
+        .0
+        .trim();
+    let path = page
+        .strip_prefix("![Page 2](")
+        .unwrap()
+        .strip_suffix(')')
+        .expect("only the full page");
+    let img = image::open(out.path().join(path)).unwrap().to_rgb8();
+    assert_eq!(img.get_pixel(0, 0).0, [255, 255, 255]);
+    let mut rows = img.rows();
+    assert!(rows.any(|mut row| row.any(|p| p.0 == [0, 0, 255])));
+    assert!(rows.any(|mut row| row.any(|p| p.0 == [255, 0, 0])));
+    assert!(
+        rows.any(|mut row| row.any(|p| p.0 == [0, 0, 0])),
+        "page number"
+    );
+}
+
+#[test]
+fn keeps_both_equations_when_the_first_overlaps_an_illustration() {
+    let (out, md) = convert(Path::new("tests/fixtures/overlap.pdf"));
+    let between = md
+        .split_once("Before both equations.")
+        .unwrap()
+        .1
+        .split_once("After both equations.")
+        .unwrap()
+        .0;
+    assert!(
+        !between.contains("u = v") && !between.contains("x = y"),
+        "{md}"
+    );
+    let mut colors = vec![];
+    for line in between.lines().filter(|l| l.starts_with("![")) {
+        let path = line.split_once("](").unwrap().1.strip_suffix(')').unwrap();
+        let img = image::open(out.path().join(path)).unwrap().to_rgb8();
+        for color in [[0, 0, 255], [255, 0, 0]] {
+            if img.pixels().any(|p| p.0 == color) {
+                colors.push(color);
+            }
+        }
+    }
+    assert_eq!(colors, [[0, 0, 255], [255, 0, 0]]);
+}

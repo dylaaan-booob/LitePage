@@ -181,7 +181,14 @@ pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) ->
                     || b.top - prev.bottom < 12. && b.bottom - b.top < 10.)
         }) {
             *prev = union(*prev, b);
-        } else if visual || tabular {
+        } else if visual
+            || tabular
+            || !page.text_items.iter().any(|item| {
+                let y = item.y + item.height / 2.;
+                let x = item.x + item.width / 2.;
+                x >= area.left && x < area.right && y >= b.top && y <= b.bottom
+            })
+        {
             shots.push(title.map_or(b, |t| union(t, b)));
         } else if caption == Some("Table") {
             table_title = Some(b);
@@ -196,7 +203,7 @@ pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) ->
     shots
 }
 
-fn union(a: RectF, b: RectF) -> RectF {
+pub fn union(a: RectF, b: RectF) -> RectF {
     RectF {
         left: a.left.min(b.left),
         right: a.right.max(b.right),
