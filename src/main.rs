@@ -24,31 +24,29 @@ fn main() -> Result<(), Box<dyn Error>> {
     let pages = extract(&document, &request)?.pages;
     fs::create_dir_all(output.join("images"))?;
     let mut md = String::new();
+    let gutter = layout::gutter(&pages);
     for page in pages {
         md.push_str(&format!("<!-- Page {} -->\n\n", page.page_number));
         let source = document.page(page.page_number as i32 - 1)?;
-        let mut raster = None;
-        for (i, region) in regions(&page, &source)?.into_iter().enumerate() {
+        let bitmap = source.render(144.)?;
+        let raster = RgbImage::from_raw(
+            bitmap.width() as u32,
+            bitmap.height() as u32,
+            bitmap.to_rgb(),
+        )
+        .ok_or("invalid bitmap")?;
+        for (i, region) in regions(&page, &source, &raster, gutter)?
+            .into_iter()
+            .enumerate()
+        {
             match region {
                 Region::Text(line) => {
                     md.push_str(line.text.trim());
                     md.push('\n');
                 }
                 Region::Screenshot(rect) => {
-                    if raster.is_none() {
-                        let bitmap = source.render(144.)?;
-                        raster = Some(
-                            RgbImage::from_raw(
-                                bitmap.width() as u32,
-                                bitmap.height() as u32,
-                                bitmap.to_rgb(),
-                            )
-                            .ok_or("invalid bitmap")?,
-                        );
-                    }
                     let path = format!("images/{}-{}.png", page.page_number, i + 1);
-                    crop(raster.as_ref().unwrap(), &layout::viewport(&page), &rect)
-                        .save(output.join(&path))?;
+                    crop(&raster, &layout::viewport(&page), &rect).save(output.join(&path))?;
                     md.push_str(&format!("\n![Page {}]({path})\n\n", page.page_number));
                 }
             }
