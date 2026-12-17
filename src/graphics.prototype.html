@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>成图证据 · LitePage 原型</title>
+<style>body{max-width:760px;margin:5vh auto;padding:0 18px;color:#213632;background:#fafaf7;font:16px/1.65 system-ui}button{background:white;border:1px solid #bfcfc9;border-radius:7px;padding:8px 12px;font:inherit;color:inherit;margin:3px;cursor:pointer}button[aria-pressed=true],#next{background:#11675b;color:white}article{padding:18px;background:#e4f1ed;border-radius:12px;margin:16px 0}h2,p{margin:6px 0}small{color:#52625d}h1{margin-bottom:0}</style>
+<h1>什么证据能让墨迹块成图？</h1>
+<p>原型只切换图形证据，保留原页像素。比较白底正文、带标签的图和表格。页级数字来自 Rust CLI，示意情形只展示单条路径的作用。</p>
+<nav id="tabs"></nav><article id="state"></article>
+<div id="actions"></div><hr><p id="guide"></p><button id="next"></button>
+<script>
+const cases=[
+['正文与公式','Adam 第 3 页',55,2,3,7,'没有矢量图候选，原有两张公式等截图由其他规则保留。'],
+['双图与题注','Adam 第 6 页',35,1,4,5,'图块内有 28 个原生文字项。排除白底后仍有 124 个相交对象，两幅图、标签和题注同图。'],
+['网格与表格','GAN 第 7 页'],
+['白色遮罩','示意 · 深色图上的孤立白色遮罩'],
+['透明路径','示意 · 填充透明的路径']]
+function decide(i,mode){
+ const [_,name,a,b,c,d,note]=cases[i]
+ if(i<2){const bad=mode===1;return [name,(bad?c:a)+' 行文字 · '+(bad?d:b)+' 张截图',bad?'白底与多个正文块相交，单个大框就足以让它们成图。':note,['原始 PDF','加白底，沿用首版','加白底，排除所有无描边纯白填充'][mode]]}
+ if(i===2)return [name,mode?'101 行投影文字':'97 行投影文字',mode?'诊断对照移除了全部投影图元，不能将差异全归因于网格。':'公开重算有 1 个网格候选、0 个矢量图候选，33 行带图内标记。标记不能单独判图。','首轮局部投影，行数不等于最终输出行数。']
+ if(i===3)return [name,'不提供独立成图证据',['即使是孤立白色，只要无描边且填充纯白，也不参与成图判断。','对齐内容边缘，判据相同。','与前一块已判背景的白填充连续且重叠。'][mode],'三种情况均不擦除遮罩，深色图形仍可支持截图。']
+ return [name,mode===1?'保留描边证据':'不提供成图证据',['只填充，填充透明。未使用的描边颜色无关。','填充透明，实际描边可见。','既不填充也不描边。'][mode],'颜色或绘制状态未知时，保留候选。']
+}
+</script>
+<script>
+const choices=[['原页','加白底','过滤白填充'],['原页','加白底','过滤白填充'],['正常投影','移除全部图元'],['孤立白色','边缘对齐','连续重叠'],['透明填充','增加可见描边','不绘制']]
+let i=0,m=0
+function buttons(el,labels,k,fn){el.replaceChildren(...labels.map((l,j)=>{let b=document.createElement('button');b.textContent=l;b.setAttribute('aria-pressed',k===j);b.onclick=()=>fn(j);return b}))}
+function draw(){buttons(tabs,cases.map(c=>c[0]),i,j=>{i=j;m=0;draw()})
+const [name,result,why,detail]=decide(i,m)
+state.innerHTML='<small>'+name+'</small><h2>'+result+'</h2><p>'+why+'</p><small>'+detail+'</small>'
+buttons(actions,choices[i],m,j=>{m=j;draw()})
+guide.textContent=['观察视觉相同的页面有多少正文被转成图片。','检查过滤后是否仍有完整图组。','比较同页有无图元时的组行。','观察无描边纯白填充在不同位置都不计入证据，透明度也不影响这条规则。','只有实际参与绘制的分量才影响判断。'][i]
+let j=(m+1)%choices[i].length;next.textContent=j?'下一步 · '+choices[i][j]:'从头查看';next.onclick=()=>{m=j;draw()}}
+draw()
+</script>
