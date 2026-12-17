@@ -1,3 +1,4 @@
+mod figures;
 mod layout;
 use image::RgbImage;
 use layout::{Region, regions};
