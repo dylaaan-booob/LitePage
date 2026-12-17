@@ -1,0 +1,50 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><title>LitePage · 区域截图对照原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1580px;padding:22px 3%;background:#f4f5f3;color:#172f33;font:15px/1.55 system-ui}h1{font-size:23px;margin:0 0 6px}button{background:white;border:1px solid #ccd6d4;color:inherit;border-radius:6px;margin:4px 4px 4px 0;padding:7px 11px;font:inherit;cursor:pointer}button.on{background:#14665e;color:white;border-color:#14665e}nav{margin:10px 0}main{display:grid;grid-template-columns:1fr 1fr;gap:20px}section{background:white;overflow:auto;height:calc(100vh - 260px);min-height:420px;padding:12px}canvas,img{display:block;width:100%}canvas{cursor:zoom-in}header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0}small,summary{color:#16685d}article{border-bottom:1px solid #dae3e0;padding:10px;cursor:pointer}article:hover,article.sel{background:#ecf8f4}p{font:17px/1.48 Georgia;margin:6px 0}#hint{padding:8px 0}summary{cursor:pointer}article img{margin:8px auto}#total{margin-left:auto} @media(max-width:850px){main{grid-template-columns:1fr}section{height:55vh}}
+</style>
+<h1>哪些文字需要随图保留？</h1>
+按原页留白分块，比较图形线索、文字分布和短段合并如何改变 Markdown。点右侧任一块定位，点原页放大。
+<nav id="tabs"></nav><header><div id="modes"></div><label><input type=checkbox checked id="boxes">显示范围</label><span id="total"></span></header>
+<div id="hint"></div>
+<main><section id="source"><canvas id="pdf"></canvas></section><section id="stream"></section></main>
+<script>
+/*MODEL*/
+</script><script>
+const pages=/*DATA*/
+const hints=['看左图顶部三个名称、六行题注和右栏开头。','看跨栏带、左栏表 2、右栏开头和脚注 3 的位置。','看两个子图的共用题注和 training 开头的正文。','看两组图之间的题注和下方 dropout 开头的段落。','比较算法框是否完整，以及 Note that 所在三行是否值得单独提取。','看式（6）双竖线、式间说明和第二段 Proof。','看两幅位图的共用题注、分式及脚注。','对照左右栏各两幅图，右侧散点图缺少文字锚点。','看图 1 的长题注和下方含多处上下标的段落。']
+let idx=Number(location.hash.slice(1))||0,mode='prose',focusIdx=-1,src=new Image()
+function buttons(el,entries,selected,fn){
+ el.replaceChildren()
+ for(let [key,label] of entries){let b=document.createElement('button');b.textContent=label;b.className=key===selected?'on':'';b.onclick=()=>fn(key);el.append(b)}
+}
+function render(){
+ let p=pages[idx],bs=decide(p.units,mode)
+ buttons(tabs,pages.map((v,j)=>[j,v.name+' · '+v.n]),idx,j=>{idx=j;history.replaceState(null,'','#'+j);mode='prose';openPage()})
+ buttons(modes,[['objects','仅图形'],['split','合并至多两行'],['group','合并至多三行'],['prose','优先保留长段文字（选定）']],mode,m=>{mode=m;focusIdx=-1;render()})
+ hint.textContent=hints[idx]
+ total.textContent=bs.filter(q=>q.pic).length+' 张截图 · '+bs.reduce((s,q)=>s+(q.pic?0:q.lines),0)+' 行原生文字'
+ pdf.width=src.width;pdf.height=src.height
+ const c=pdf.getContext('2d')
+ function paint(){
+ c.drawImage(src,0,0)
+ bs.forEach(({box:[x,y,r,b],pic},j)=>{
+ if(!boxes.checked&&j!==focusIdx)return
+ c.strokeStyle=c.fillStyle=j===focusIdx?'#ce5715':pic?'#14665e':'#587191';c.lineWidth=j===focusIdx?5:2;c.strokeRect(x,y,r-x,b-y)
+ c.fillRect(x-35,y,34,29);c.font='20px sans-serif';c.fillStyle='white';c.fillText(j+1,x-31,y+22)
+ })}
+ paint();boxes.onchange=paint
+ stream.replaceChildren();stream.scrollTop=source.scrollTop=0
+ bs.forEach((q,j)=>{
+ let [x,y,r,b]=q.box,a=document.createElement('article'),s=document.createElement('small')
+ s.textContent=(j+1)+'　'+(['通栏','左栏','右栏'][q.k])+' · '+(q.pic?'截图　'+q.why.join('、'):'文字　'+q.lines+' 行')
+ a.append(s)
+ if(q.pic){let im=document.createElement('canvas');im.width=r-x;im.height=b-y;im.getContext('2d').drawImage(src,x,y,r-x,b-y,0,0,r-x,b-y);im.style.cssText='max-width:'+im.width+'px;margin:8px auto;cursor:pointer';a.append(im)}
+ else{let para=document.createElement('p');para.textContent=q.v||'此处有墨迹，未输出内容';para.innerHTML=para.innerHTML.replace(/&lt;(\/?su[bp])&gt;/g,'<$1>');a.append(para)}
+ a.onclick=()=>{focusIdx=j;for(let e of stream.children)e.classList.toggle('sel',e===a);paint();source.scrollTop=y*pdf.clientWidth/pdf.width-30}
+ stream.append(a)
+ })
+}
+function openPage(){focusIdx=-1;pdf.style.width='100%';src.onload=render;src.src=pages[idx].src}
+pdf.onclick=()=>pdf.style.width=pdf.style.width==='100%'?'175%':'100%'
+openPage()
+</script></html>
