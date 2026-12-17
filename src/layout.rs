@@ -2,7 +2,7 @@ use crate::figures::{Caption, caption_kind};
 use image::RgbImage;
 use liteparse::{
     stages::project_for_markdown,
-    types::{Page, ProjectedLine, TextItem},
+    types::{Page, ProjectedLine, Rect, TextItem},
 };
 use pdfium::RectF;
 
@@ -45,7 +45,32 @@ fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
     local
         .text_items
         .retain(|item| contains(area, item) && !shots.iter().any(|shot| contains(shot, item)));
-    project_for_markdown(vec![local]).remove(0).projected_lines
+    let mut parsed = project_for_markdown(vec![local]).remove(0);
+    // Rotation can displace even horizontal lines onto a virtual canvas.
+    // Span indices refer to this projection's output, including merged items.
+    if !parsed.projected_item_frames.is_empty() {
+        for line in &mut parsed.projected_lines {
+            let mut bounds = None;
+            for (span, &i) in line.spans.iter_mut().zip(&line.span_item_indices) {
+                let item = &parsed.text_items[i];
+                (span.x, span.y, span.width, span.height) =
+                    (item.x, item.y, item.width, item.height);
+                Rect::extend(
+                    &mut bounds,
+                    &Rect {
+                        x: item.x,
+                        y: item.y,
+                        width: item.width,
+                        height: item.height,
+                    },
+                );
+            }
+            if let Some(bounds) = bounds {
+                line.bbox = bounds;
+            }
+        }
+    }
+    parsed.projected_lines
 }
 
 /// A column gap recurs across the paper, even on pages dominated by figures.
@@ -207,7 +232,14 @@ pub fn regions(
         let mut shots = crate::figures::shots(page, area, &graphics, raster, &rows);
         crate::equations::append(page, &area, &mut rows, &mut shots);
         let shots = resolve(page, area, raster, shots);
-        let mut ordered: Vec<_> = lines(page, &area, &shots)
+        if page
+            .text_items
+            .iter()
+            .any(|item| contains(&area, item) && shots.iter().any(|shot| contains(shot, item)))
+        {
+            rows = lines(page, &area, &shots);
+        }
+        let mut ordered: Vec<_> = rows
             .into_iter()
             .map(Region::Text)
             .chain(shots.into_iter().map(Region::Screenshot))
