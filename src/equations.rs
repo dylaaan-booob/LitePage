@@ -1,19 +1,17 @@
-use crate::layout::lines;
 use liteparse::types::{GraphicPrimitive, Page, ProjectedLine};
 use pdfium::RectF;
 
 /// Separate displays from flowing text by vertical whitespace. Group the
 /// fragments first so that scripts, fraction parts and numbers stay together.
-pub fn append(page: &Page, area: &RectF, shots: &mut Vec<RectF>) {
+pub fn append(page: &Page, area: &RectF, rows: &mut [ProjectedLine], shots: &mut Vec<RectF>) {
     // A partial figure crop can already contain the algorithm heading.
-    let mut rows = lines(page, area, &[]);
     rows.sort_by(|a, b| a.bbox.y.total_cmp(&b.bbox.y));
     let mut heights: Vec<_> = rows.iter().map(|r| r.bbox.height).collect();
     if heights.is_empty() {
         return;
     }
     let mid = heights.len() / 2;
-    let em = *heights.select_nth_unstable_by(mid, f32::total_cmp).1;
+    let median_line_height = *heights.select_nth_unstable_by(mid, f32::total_cmp).1;
     let mut rules: Vec<_> = page
         .graphics
         .iter()
@@ -34,7 +32,7 @@ pub fn append(page: &Page, area: &RectF, shots: &mut Vec<RectF>) {
     rules.sort_by(|a, b| a.0.total_cmp(&b.0));
     // A ruled algorithm has a title between the upper rules and a body
     // ending at the next matching rule. Short fraction bars don't delimit it.
-    for row in &rows {
+    for row in rows.iter() {
         if !row.text.starts_with("Algorithm ") {
             continue;
         }
@@ -45,15 +43,15 @@ pub fn append(page: &Page, area: &RectF, shots: &mut Vec<RectF>) {
             .collect();
         if let Some(frame) = wide.windows(3).find(|ys| {
             ys[0] <= row.bbox.y
-                && row.bbox.y - ys[0] < em
+                && row.bbox.y - ys[0] < median_line_height
                 && ys[1] > row.bbox.y
-                && ys[1] - ys[0] < 6. * em
+                && ys[1] - ys[0] < 6. * median_line_height
         }) {
             let mut algorithm = RectF {
                 left: area.left,
                 right: area.right,
-                top: (frame[0] - 0.2 * em).max(area.top),
-                bottom: (frame[2] + 0.2 * em).min(area.bottom),
+                top: (frame[0] - 0.2 * median_line_height).max(area.top),
+                bottom: (frame[2] + 0.2 * median_line_height).min(area.bottom),
             };
             shots.retain(|s| {
                 if s.top >= algorithm.bottom || s.bottom <= algorithm.top {
@@ -66,12 +64,12 @@ pub fn append(page: &Page, area: &RectF, shots: &mut Vec<RectF>) {
             shots.push(algorithm);
         }
     }
-    let mut rest = rows.as_slice();
+    let mut rest = &rows[..];
     let mut displays: Vec<RectF> = vec![];
     while let Some(first) = rest.first() {
         let mut bottom = first.bbox.y + first.bbox.height;
         let mut n = 1;
-        while n < rest.len() && rest[n].bbox.y <= bottom + 0.45 * em {
+        while n < rest.len() && rest[n].bbox.y <= bottom + 0.45 * median_line_height {
             bottom = bottom.max(rest[n].bbox.y + rest[n].bbox.height);
             n += 1;
         }
@@ -86,13 +84,13 @@ pub fn append(page: &Page, area: &RectF, shots: &mut Vec<RectF>) {
         if !display(block, bars) {
             continue;
         }
-        let top = (first.bbox.y - 0.2 * em).max(area.top);
-        let bottom = (bottom + 0.2 * em).min(area.bottom);
+        let top = (first.bbox.y - 0.2 * median_line_height).max(area.top);
+        let bottom = (bottom + 0.2 * median_line_height).min(area.bottom);
         if shots.iter().any(|s| s.top <= top && s.bottom >= bottom) {
             continue;
         }
         if let Some(prev) = displays.last_mut()
-            && top - prev.bottom < em
+            && top - prev.bottom < median_line_height
             && !shots.iter().any(|s| s.top < top && s.bottom > prev.bottom)
             && !rows
                 .iter()

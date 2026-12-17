@@ -5,7 +5,7 @@ use image::RgbImage;
 use layout::{Region, regions};
 use liteparse::{
     stages::{ExtractRequest, Library, extract, open},
-    types::PdfInput,
+    types::{Page, PdfInput},
 };
 use pdfium::RectF;
 use std::{env, error::Error, fs, path::PathBuf};
@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 Region::Screenshot(rect) => {
                     let path = format!("images/{}-{}.png", page.page_number, i + 1);
-                    crop(&raster, &layout::viewport(&page), &rect).save(output.join(&path))?;
+                    crop(&raster, &page, &rect).save(output.join(&path))?;
                     md.push_str(&format!("\n![Page {}]({path})\n\n", page.page_number));
                 }
             }
@@ -59,9 +59,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn crop(image: &RgbImage, area: &RectF, rect: &RectF) -> RgbImage {
-    let sx = image.width() as f32 / area.right;
-    let sy = image.height() as f32 / area.bottom;
+fn crop(image: &RgbImage, page: &Page, rect: &RectF) -> RgbImage {
+    let (sx, sy) = layout::scale(page, image);
     let x = (rect.left * sx).floor() as u32;
     let y = (rect.top * sy).floor() as u32;
     let end_x = ((rect.right * sx).ceil() as u32).min(image.width());

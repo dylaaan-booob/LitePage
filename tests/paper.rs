@@ -1,4 +1,37 @@
 use std::{fs, path::Path, process::Command};
+fn page_text(md: &str, page: usize) -> &str {
+    md.split_once(&format!("<!-- Page {page} -->"))
+        .unwrap()
+        .1
+        .split("<!-- Page ")
+        .next()
+        .unwrap()
+}
+
+fn ordered(page: &str, anchors: &[&str]) {
+    let mut rest = page;
+    for &anchor in anchors {
+        if !anchor.starts_with("![") {
+            assert_eq!(page.matches(anchor).count(), 1, "{anchor}: {page}");
+        }
+        rest = rest
+            .split_once(anchor)
+            .unwrap_or_else(|| panic!("missing {anchor}: {page}"))
+            .1;
+    }
+}
+
+fn image_paths(md: &str) -> impl Iterator<Item = &str> {
+    md.lines()
+        .filter(|line| line.starts_with("!["))
+        .map(|line| {
+            let (_, target) = line.split_once("](").expect("Markdown image");
+            let path = target.strip_suffix(')').unwrap();
+            assert!(Path::new(path).starts_with("images"));
+            path
+        })
+}
+
 fn convert(input: &Path) -> (tempfile::TempDir, String) {
     let out = tempfile::tempdir().unwrap();
     assert!(
@@ -10,25 +43,16 @@ fn convert(input: &Path) -> (tempfile::TempDir, String) {
             .success()
     );
     let md = fs::read_to_string(out.path().join("paper.md")).unwrap();
-    for reference in md.lines().filter(|line| line.starts_with("![")) {
-        let (_, target) = reference.split_once("](").expect("Markdown image");
-        let path = target.strip_suffix(')').unwrap();
-        assert!(Path::new(path).starts_with("images"));
+    for path in image_paths(&md) {
         image::open(out.path().join(path)).unwrap();
     }
     (out, md)
 }
 #[test]
 #[ignore = "set TRANSFORMER_PDF to arXiv 1706.03762"]
-fn transformer_keeps_single() {
+fn transformer_preserves_word_single_in_prose() {
     let (_, md) = convert(Path::new(&std::env::var("TRANSFORMER_PDF").unwrap()));
-    let page = md
-        .split("<!-- Page 4 -->")
-        .nth(1)
-        .unwrap()
-        .split("<!-- Page 5 -->")
-        .next()
-        .unwrap();
+    let page = page_text(&md, 4);
     assert!(
         page.contains("a single hidden layer") && page.contains("a single attention function"),
         "{page}"
@@ -39,20 +63,20 @@ fn transformer_keeps_single() {
 fn reads_illustration_in_place_across_pages() {
     let (out, md) = convert(Path::new("tests/fixtures/experiment.pdf"));
     assert!(!md.contains("Inside"), "{md}");
-    let mut remaining = md.as_str();
-    for anchor in [
-        "<!-- Page 1 -->",
-        "A short paper",
-        "Before the experiment.",
-        "![",
-        "After the experiment.",
-        "<!-- Page 2 -->",
-        "Conclusions",
-    ] {
-        assert_eq!(md.matches(anchor).count(), 1, "{anchor}: {md}");
-        remaining = remaining.split_once(anchor).expect("reading order").1;
-    }
-    let path = md.split_once("](").unwrap().1.split_once(')').unwrap().0;
+    assert_eq!(md.matches("![").count(), 1);
+    ordered(
+        &md,
+        &[
+            "<!-- Page 1 -->",
+            "A short paper",
+            "Before the experiment.",
+            "![",
+            "After the experiment.",
+            "<!-- Page 2 -->",
+            "Conclusions",
+        ],
+    );
+    let path = image_paths(&md).next().unwrap();
     let img = image::open(out.path().join(path)).unwrap().to_rgb8();
     let (w, h) = img.dimensions();
     assert_eq!(img.get_pixel(w / 4, h / 4).0, [255, 0, 0]);
@@ -67,38 +91,27 @@ fn reads_illustration_in_place_across_pages() {
 #[ignore = "set RESNET_PDF to arXiv 1512.03385"]
 fn resnet_keeps_spanning_material_above_columns() {
     let (_, md) = convert(Path::new(&std::env::var("RESNET_PDF").unwrap()));
-    let first = md.split_once("<!-- Page 2 -->").unwrap().0;
+    let first = page_text(&md, 1);
     assert!(first.contains("Deep Residual Learning for Image Recognition"));
-    let (four, rest) = md
-        .split_once("<!-- Page 4 -->")
-        .unwrap()
-        .1
-        .split_once("<!-- Page 5 -->")
-        .unwrap();
+    let four = page_text(&md, 4);
     let (left, right) = four.split_once("Residual Network. Based on").unwrap();
     assert!(left.contains("![Page 4]") || left.contains("Figure 3. Example network architectures"));
     let (_, experiments) = right.split_once("3.4. Implementation").unwrap();
     assert!(experiments.contains("We have observed the degradation problem - the"));
-    let page = rest.split_once("<!-- Page 6 -->").unwrap().0;
-    let mut remaining = page;
-    for anchor in [
-        "![Page 5]",
-        "34-layer plain net has higher",
-        "have exponentially low convergence rates",
-        "reducing of the training error3",
-        "The reason for such",
-        "We have three major observations",
-        "Second, compared to its plain",
-        "3We have experimented with more training",
-    ] {
-        remaining = remaining
-            .split_once(anchor)
-            .unwrap_or_else(|| panic!("missing or misplaced {anchor}: {page}"))
-            .1;
-        if !anchor.starts_with('!') {
-            assert_eq!(page.matches(anchor).count(), 1);
-        }
-    }
+    let page = page_text(&md, 5);
+    ordered(
+        page,
+        &[
+            "![Page 5]",
+            "34-layer plain net has higher",
+            "have exponentially low convergence rates",
+            "reducing of the training error3",
+            "The reason for such",
+            "We have three major observations",
+            "Second, compared to its plain",
+            "3We have experimented with more training",
+        ],
+    );
     assert!(!page.contains("Training on ImageNet"));
 }
 
@@ -122,25 +135,19 @@ fn adam_keeps_discussion_between_illustrations() {
     ] {
         assert!(!pages.contains(label), "leaked {label}");
     }
-    let mut tail = pages;
-    for anchor in [
-        "![Page 6]",
-        "training to prevent",
-        "Multi-layer neural network are",
-        "Convolutional neural networks (CNNs)",
-        "<!-- Page 7 -->",
-        "![Page 7]",
-        "dropout noise is applied",
-        "Interestingly, although",
-    ] {
-        if !anchor.starts_with("![") {
-            assert_eq!(pages.matches(anchor).count(), 1, "{anchor}");
-        }
-        tail = tail
-            .split_once(anchor)
-            .unwrap_or_else(|| panic!("missing or out of order: {anchor}"))
-            .1;
-    }
+    ordered(
+        pages,
+        &[
+            "![Page 6]",
+            "training to prevent",
+            "Multi-layer neural network are",
+            "Convolutional neural networks (CNNs)",
+            "<!-- Page 7 -->",
+            "![Page 7]",
+            "dropout noise is applied",
+            "Interestingly, although",
+        ],
+    );
 }
 
 #[test]
@@ -168,18 +175,8 @@ fn transformer_keeps_shared_caption_and_table_layout() {
             ["Table 3:", "per-word perplexities", "Unlisted values"],
         ),
     ] {
-        let page = md
-            .split_once(&format!("<!-- Page {n} -->"))
-            .unwrap()
-            .1
-            .split_once("<!-- Page")
-            .unwrap()
-            .0;
-        assert_eq!(page.matches(body).count(), 1, "{body}");
-        assert!(
-            page.split_once(body).unwrap().0.contains("!["),
-            "missing visual before {body}"
-        );
+        let page = page_text(&md, n);
+        ordered(page, &["![", body]);
         for label in labels {
             assert!(!page.contains(label), "leaked {label}");
         }
@@ -199,13 +196,7 @@ fn keeps_borderless_table_rows_together() {
     for cell in ["Table 1:", "Control", "Adapted", "0.56"] {
         assert!(!md.contains(cell), "leaked {cell}");
     }
-    let path = between
-        .split_once("](")
-        .unwrap()
-        .1
-        .split_once(')')
-        .unwrap()
-        .0;
+    let path = image_paths(between).next().unwrap();
     let img = image::open(out.path().join(path)).unwrap().to_rgb8();
     let mut rows = img.rows();
     assert!(rows.any(|mut row| row.any(|p| p.0 == [0, 0, 255])));
@@ -224,13 +215,7 @@ fn preserves_isolated_trace_without_native_text() {
         .split_once("response dips")
         .unwrap()
         .0;
-    let path = trace
-        .split_once("](")
-        .expect("trace image")
-        .1
-        .split_once(')')
-        .unwrap()
-        .0;
+    let path = image_paths(trace).next().unwrap();
     assert!(
         image::open(out.path().join(path))
             .unwrap()
@@ -251,7 +236,7 @@ fn keeps_extended_marks_with_the_expression() {
         .unwrap()
         .0;
     assert!(!md.contains("x = y"));
-    let path = expr.split_once("](").unwrap().1.split_once(')').unwrap().0;
+    let path = image_paths(expr).next().unwrap();
     let img = image::open(out.path().join(path)).unwrap().to_rgb8();
     assert!(
         img.pixels().any(|p| p.0 == [255, 0, 0]),
@@ -270,19 +255,9 @@ fn dense_plate_page_is_replaced_in_place() {
         .split_once("After the plates.")
         .unwrap()
         .0;
-    let page = page
-        .split_once("<!-- Page 2 -->")
-        .unwrap()
-        .1
-        .split_once("<!-- Page 3 -->")
-        .unwrap()
-        .0
-        .trim();
-    let path = page
-        .strip_prefix("![Page 2](")
-        .unwrap()
-        .strip_suffix(')')
-        .expect("only the full page");
+    let page = page_text(page, 2).trim();
+    let path = image_paths(page).next().unwrap();
+    assert_eq!(page, format!("![Page 2]({path})"));
     let img = image::open(out.path().join(path)).unwrap().to_rgb8();
     assert_eq!(img.get_pixel(0, 0).0, [255, 255, 255]);
     let mut rows = img.rows();
@@ -309,8 +284,7 @@ fn keeps_both_equations_when_the_first_overlaps_an_illustration() {
         "{md}"
     );
     let mut colors = vec![];
-    for line in between.lines().filter(|l| l.starts_with("![")) {
-        let path = line.split_once("](").unwrap().1.strip_suffix(')').unwrap();
+    for path in image_paths(between) {
         let img = image::open(out.path().join(path)).unwrap().to_rgb8();
         for color in [[0, 0, 255], [255, 0, 0]] {
             if img.pixels().any(|p| p.0 == color) {
@@ -319,4 +293,36 @@ fn keeps_both_equations_when_the_first_overlaps_an_illustration() {
         }
     }
     assert_eq!(colors, [[0, 0, 255], [255, 0, 0]]);
+}
+
+#[test]
+#[ignore = "set SIGNATURE_PDF to arXiv 1607.04573"]
+fn keeps_roman_table_captions_with_their_tables() {
+    let (_, md) = convert(Path::new(&std::env::var("SIGNATURE_PDF").unwrap()));
+    for label in [
+        "Table I.",
+        "Table II.",
+        "Table III.",
+        "ERRORS AND STANDARD DEVIATIONS",
+    ] {
+        assert!(!md.contains(label), "leaked {label}");
+    }
+    ordered(
+        page_text(&md, 2),
+        &[
+            "from which we obtain the representation",
+            "![Page 2]",
+            "the signature). Multiple studies",
+            "Table I shows the architectures",
+        ],
+    );
+    ordered(
+        &md,
+        &[
+            "Table II shows the detailed result",
+            "<!-- Page 6 -->",
+            "![Page 6]",
+            "to slowly-traced skilled forgeries",
+        ],
+    );
 }

@@ -1,26 +1,4 @@
-use super::{Path, convert};
-
-fn page_text(md: &str, page: usize) -> &str {
-    md.split_once(&format!("<!-- Page {page} -->"))
-        .unwrap()
-        .1
-        .split("<!-- Page ")
-        .next()
-        .unwrap()
-}
-
-fn ordered(page: &str, anchors: &[&str]) {
-    let mut rest = page;
-    for &anchor in anchors {
-        if anchor != "![" {
-            assert_eq!(page.matches(anchor).count(), 1, "{anchor}: {page}");
-        }
-        rest = rest
-            .split_once(anchor)
-            .unwrap_or_else(|| panic!("missing {anchor}: {page}"))
-            .1;
-    }
-}
+use super::{Path, convert, ordered, page_text};
 
 #[test]
 #[ignore = "set GAN_PDF to arXiv 1406.2661"]

@@ -1,5 +1,6 @@
+use crate::layout::{contains, has_ink, scale};
 use image::RgbImage;
-use liteparse::types::Page;
+use liteparse::types::{Page, ProjectedLine};
 use pdfium::{Matrix, PageObject, PageObjectKind, RectF};
 
 fn intersect(a: RectF, b: RectF) -> Option<RectF> {
@@ -108,12 +109,11 @@ pub fn graphics(
 // Whitespace separates blocks. Use actual ink to keep labels outside
 // object bounds and to avoid cutting through the last line of a caption.
 fn blocks(page: &Page, area: RectF, raster: &RgbImage) -> Vec<RectF> {
-    let sx = raster.width() as f32 / page.page_width;
-    let sy = raster.height() as f32 / page.page_height;
+    let (sx, sy) = scale(page, raster);
     let mut blocks: Vec<RectF> = vec![];
     for y in (area.top * sy).round() as u32..(area.bottom * sy).round() as u32 {
         let mut ink = ((area.left * sx).round() as u32..(area.right * sx).round() as u32)
-            .filter(|&x| raster.get_pixel(x, y).0.iter().any(|&c| c < 245));
+            .filter(|&x| has_ink(&raster.get_pixel(x, y).0));
         let Some(first) = ink.next() else { continue };
         let last = ink.next_back().unwrap_or(first);
         let row = RectF {
@@ -133,8 +133,13 @@ fn blocks(page: &Page, area: RectF, raster: &RgbImage) -> Vec<RectF> {
     blocks
 }
 
-pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) -> Vec<RectF> {
-    let lines = crate::layout::lines(page, &area, &[]);
+pub fn shots(
+    page: &Page,
+    area: RectF,
+    graphics: &[RectF],
+    raster: &RgbImage,
+    lines: &[ProjectedLine],
+) -> Vec<RectF> {
     let blocks = blocks(page, area, raster);
     let mut shots: Vec<RectF> = vec![];
     let mut table_title = None;
@@ -153,27 +158,18 @@ pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) ->
             lines
                 .iter()
                 .filter(|l| l.bbox.y >= b.top - 6. && l.bbox.y < b.bottom && l.bbox.y < b.top + 28.)
-                .find_map(|l| {
-                    let mut words = l.text.split_whitespace();
-                    let kind = words.next()?;
-                    let number = words.next()?;
-                    (matches!(kind, "Figure" | "Fig." | "Fig" | "Table")
-                        && words.next().is_some()
-                        && number.ends_with([':', '.'])
-                        && number.starts_with(|c: char| c.is_ascii_digit()))
-                    .then_some(kind)
-                })
+                .find_map(|l| caption_kind(&l.text))
         };
         let caption = caption_at(&b);
         // Some publishers put a table caption below the last row.
-        let below = blocks
-            .get(i + 1)
-            .is_some_and(|next| next.top - b.bottom < 42. && caption_at(next) == Some("Table"));
+        let below = blocks.get(i + 1).is_some_and(|next| {
+            next.top - b.bottom < 42. && caption_at(next) == Some(Caption::Table)
+        });
         let title = table_title
             .take()
             .filter(|t: &RectF| b.top - t.bottom < 42.);
         // For a borderless table, require a title and repeated gaps between cells.
-        let tabular = (below || title.is_some() || caption == Some("Table"))
+        let tabular = (below || title.is_some() || caption == Some(Caption::Table))
             && lines
                 .iter()
                 .filter(|line| {
@@ -198,13 +194,18 @@ pub fn shots(page: &Page, area: RectF, graphics: &[RectF], raster: &RgbImage) ->
         } else if visual
             || tabular
             || !page.text_items.iter().any(|item| {
-                let y = item.y + item.height / 2.;
-                let x = item.x + item.width / 2.;
-                x >= area.left && x < area.right && y >= b.top && y <= b.bottom
+                contains(
+                    &RectF {
+                        top: b.top,
+                        bottom: b.bottom,
+                        ..area
+                    },
+                    item,
+                )
             })
         {
             shots.push(title.map_or(b, |t| union(t, b)));
-        } else if caption == Some("Table") {
+        } else if caption == Some(Caption::Table) {
             table_title = Some(b);
         }
     }
@@ -224,4 +225,23 @@ pub fn union(a: RectF, b: RectF) -> RectF {
         top: a.top.min(b.top),
         bottom: a.bottom.max(b.bottom),
     }
+}
+
+#[derive(PartialEq)]
+pub enum Caption {
+    Figure,
+    Table,
+}
+
+pub fn caption_kind(text: &str) -> Option<Caption> {
+    let mut words = text.split_whitespace();
+    let kind = match words.next()? {
+        "Figure" | "Fig." | "Fig" => Caption::Figure,
+        "Table" => Caption::Table,
+        _ => return None,
+    };
+    let number = words.next()?.strip_suffix([':', '.'])?;
+    words.next()?;
+    let roman = !number.is_empty() && number.chars().all(|c| "IVXLCDM".contains(c));
+    (roman || number.starts_with(|c: char| c.is_ascii_digit())).then_some(kind)
 }

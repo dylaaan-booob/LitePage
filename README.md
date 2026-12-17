@@ -16,6 +16,7 @@ ADAM_PDF=/path/to/1412.6980.pdf \
 GAN_PDF=/path/to/1406.2661.pdf \
 RESNET_PDF=/path/to/1512.03385.pdf \
 TRANSFORMER_PDF=/path/to/1706.03762.pdf \
+SIGNATURE_PDF=/path/to/1607.04573.pdf \
 VIT_PDF=/path/to/2010.11929.pdf \
 cargo test --locked -- --include-ignored
 ```
@@ -24,12 +25,13 @@ cargo test --locked -- --include-ignored
 
 另有自制样例检查无对应文字的细折线、超出公式文字范围的标记、图形和推导部分重叠时的内容归属，以及整页回退后的页序和图文去重。
 
-第二条命令另用五篇本地论文做整篇转换，重点检查以下页面。
+第二条命令另用六篇本地论文做整篇转换，重点检查以下页面。
 
 - [ResNet](https://arxiv.org/abs/1512.03385) 第 4–5 页的跨栏图、双栏顺序和脚注。
 - [Adam](https://arxiv.org/abs/1412.6980) 第 5–7 页的分式、插图和邻近正文。
 - [Transformer](https://arxiv.org/abs/1706.03762) 第 4、8、9 页的共用题注和表格。
 - [GAN](https://arxiv.org/abs/1406.2661) 第 4–5 页的算法框、公式和推导。
+- [签名验证](https://arxiv.org/abs/1607.04573) 第 2、6 页的罗马数字表题及正文引用。
 - [ViT](https://arxiv.org/abs/2010.11929) 第 3 页含上下标的连续正文。
 
 视觉验收时将原页和按引用展开图片的 Markdown 并排，检查截图边界、图内标注及邻近正文。
