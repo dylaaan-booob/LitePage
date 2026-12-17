@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 358 >>
+stream
+BT /F1 12 Tf 30 365 Td (A pair of plots.) Tj ET
+1 0 0 rg 60 245 180 90 re f
+0 0 1 rg 60 125 180 90 re f
+0 1 0 rg BT /F1 10 Tf 96 106 Td (FIGURE 1 Two samples) Tj ET
+0 0 0 rg BT /F1 12 Tf 30 80 Td (We report the complete results in) Tj 0 -13 Td (Figure 1. We next discuss the errors.) Tj ET
+BT /F1 12 Tf 30 46 Td (Figure 1. Further discussion follows.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 189 >>
+stream
+BT /F1 12 Tf 30 365 Td (Another chart.) Tj ET
+0 0 1 rg 60 125 180 90 re f
+0 0 0 rg BT /F1 12 Tf 30 100 Td (We compare these values with) Tj 0 -13 Td (Figure 1. The pattern persists.) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000402 00000 n 
+0000000810 00000 n 
+0000000936 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+1175
+%%EOF

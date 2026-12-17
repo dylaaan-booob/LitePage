@@ -50,8 +50,12 @@ fn convert(input: &Path) -> (tempfile::TempDir, String) {
 }
 #[test]
 #[ignore = "set TRANSFORMER_PDF to arXiv 1706.03762"]
-fn transformer_preserves_word_single_in_prose() {
+fn transformer_keeps_title_between_rules_and_preserves_word_single_in_prose() {
     let (_, md) = convert(Path::new(&std::env::var("TRANSFORMER_PDF").unwrap()));
+    ordered(
+        page_text(&md, 1),
+        &["![", "Attention Is All You Need", "![", "Noam Shazeer"],
+    );
     let page = page_text(&md, 4);
     assert!(
         page.contains("a single hidden layer") && page.contains("a single attention function"),
@@ -246,27 +250,77 @@ fn keeps_extended_marks_with_the_expression() {
 }
 
 #[test]
-fn dense_plate_page_is_replaced_in_place() {
-    let (out, md) = convert(Path::new("tests/fixtures/plates.pdf"));
-    let page = md
-        .split_once("Before the plates.")
-        .unwrap()
-        .1
-        .split_once("After the plates.")
-        .unwrap()
-        .0;
-    let page = page_text(page, 2).trim();
-    let path = image_paths(page).next().unwrap();
-    assert_eq!(page, format!("![Page 2]({path})"));
-    let img = image::open(out.path().join(path)).unwrap().to_rgb8();
-    assert_eq!(img.get_pixel(0, 0).0, [255, 255, 255]);
-    let mut rows = img.rows();
-    assert!(rows.any(|mut row| row.any(|p| p.0 == [0, 0, 255])));
-    assert!(rows.any(|mut row| row.any(|p| p.0 == [255, 0, 0])));
-    assert!(
-        rows.any(|mut row| row.any(|p| p.0 == [0, 0, 0])),
-        "page number"
-    );
+fn dense_plates_stay_in_order_across_footer_variants() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("plates.pdf");
+    let fixture = include_str!("fixtures/plates.pdf");
+    let mut reference = None;
+    for footer in ["(Page 2)", "(2)", "(2024)"] {
+        // Pad outside the PDF string to preserve stream lengths and xref offsets.
+        fs::write(&input, fixture.replace("(Page 2)", &format!("{footer:>8}"))).unwrap();
+        let (out, md) = convert(&input);
+        ordered(
+            &md,
+            &[
+                "Before the plates.",
+                "<!-- Page 2 -->",
+                "<!-- Page 3 -->",
+                "<!-- Page 4 -->",
+                "<!-- Page 5 -->",
+                "After the plates.",
+            ],
+        );
+        assert!(!md.contains("Panel"), "{md}");
+        let second = page_text(&md, 2);
+        let remaining: Vec<_> = second
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with("!["))
+            .collect();
+        if footer == "(2024)" {
+            assert_eq!(remaining, ["2024"]);
+            ordered(second, &["![", "![", "2024"]);
+        } else {
+            assert!(remaining.is_empty(), "{md}");
+        }
+        ordered(
+            page_text(&md, 4),
+            &[
+                "continued from above.",
+                "Results",
+                "![",
+                "![",
+                "1 Data: https://example.org",
+            ],
+        );
+
+        for n in 2..=4 {
+            let mut panels = vec![];
+            for path in image_paths(page_text(&md, n)) {
+                let img = image::open(out.path().join(path)).unwrap().to_rgb8();
+                let (w, h) = img.dimensions();
+                let color = img.get_pixel(w / 2, h / 2).0;
+                if n == 3 && panels.len() == 2 && img.pixels().all(|p| p[0] == p[1] && p[1] == p[2])
+                {
+                    continue; // The raster footer may be its own image.
+                }
+                // Check the panel extends to all four corners around its label.
+                for x in [w / 10, w * 9 / 10] {
+                    for y in [h / 10, h * 9 / 10] {
+                        assert_eq!(img.get_pixel(x, y).0, color);
+                    }
+                }
+                assert!(img.pixels().any(|p| p.0 == [0; 3]), "missing panel label");
+                panels.push((color, w, h));
+            }
+            assert_eq!(
+                panels.iter().map(|p| p.0).collect::<Vec<_>>(),
+                [[0, 0, 255], [255, 0, 0]]
+            );
+            if n != 4 {
+                assert_eq!(reference.get_or_insert_with(|| panels.clone()), &panels);
+            }
+        }
+    }
 }
 
 #[test]
@@ -325,4 +379,99 @@ fn keeps_roman_table_captions_with_their_tables() {
             "to slowly-traced skilled forgeries",
         ],
     );
+}
+
+#[path = "paper/captions.rs"]
+mod captions;
+#[test]
+fn displayed_order_survives_rotation_with_and_without_labels_in_the_crop() {
+    let (out, md) = convert(Path::new("tests/fixtures/positions.pdf"));
+    // The two Method labels face opposite directions and share a top edge.
+    // Page one has /Rotate 90 and bare bars. Page two adds a vertical
+    // axis label and a caption, so the plot owns some native items.
+    for n in [1, 2] {
+        let page = page_text(&md, n);
+        ordered(
+            page,
+            &[
+                "Observations before",
+                "Method A",
+                "Method B",
+                "First group Second group",
+                "![",
+                "The trial ended",
+            ],
+        );
+        let path = image_paths(page).next().unwrap();
+        let plot = image::open(out.path().join(path)).unwrap().to_rgb8();
+        let (w, h) = plot.dimensions();
+        assert_eq!(plot.get_pixel(w / 4, h / 2).0, [255, 0, 0]);
+        assert_eq!(plot.get_pixel(3 * w / 4, h / 2).0, [0, 0, 255]);
+        if n == 2 {
+            assert!(!page.contains("Accuracy") && !page.contains("Outcome"));
+            let dark = |p: &image::Rgb<u8>| p.0.iter().all(|&v| v < 60);
+            assert!(
+                plot.enumerate_pixels()
+                    .any(|(x, y, p)| x < w / 4 && y < h / 2 && dark(p)),
+                "axis label"
+            );
+            assert!(
+                plot.rows().rev().take((h / 5) as usize).flatten().any(dark),
+                "caption"
+            );
+        }
+    }
+}
+
+#[path = "paper/arxiv.rs"]
+mod arxiv;
+
+#[test]
+fn separated_page_numbers_are_omitted_but_uncertain_numbers_remain() {
+    let (_, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    assert_eq!(page_text(&md, 1).trim(), "Observation 1.");
+    ordered(page_text(&md, 2), &["Observation 2.", "2024"]);
+    ordered(page_text(&md, 3), &["Observation 3.", "Note 42"]);
+    assert!(!page_text(&md, 4).contains("Page 4"));
+}
+
+#[test]
+fn alternating_headers_and_rules_are_omitted_from_the_start() {
+    let (_, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    assert!(
+        !md.contains("Proceedings") && !page_text(&md, 3).contains("!["),
+        "{md}"
+    );
+    ordered(page_text(&md, 2), &["Study 15", "Observation 2."]);
+    ordered(page_text(&md, 4), &["Study 20", "Observation 4."]);
+}
+
+#[test]
+fn number_next_to_a_colour_scale_does_not_remove_the_scale() {
+    let (out, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    let page = page_text(&md, 5);
+    ordered(page, &["Colour scale", "!["]);
+    assert!(image_paths(page).any(|path| {
+        image::open(out.path().join(path))
+            .unwrap()
+            .to_rgb8()
+            .pixels()
+            .any(|p| p.0 == [0, 0, 255])
+    }));
+}
+#[path = "paper/paint.rs"]
+mod paint;
+
+#[test]
+fn different_plots_with_the_same_margin_label_survive() {
+    let (out, md) = convert(Path::new("tests/fixtures/margins.pdf"));
+    for n in [6, 7] {
+        let page = page_text(&md, n);
+        ordered(page, &["Measurement", "!["]);
+        let plot = image::open(out.path().join(image_paths(page).next().unwrap()))
+            .unwrap()
+            .to_rgb8();
+        assert!(plot.pixels().any(|p| p.0 == [0, 0, 255]));
+        assert!(plot.pixels().any(|p| p.0 == [0, 0, 0]));
+    }
 }

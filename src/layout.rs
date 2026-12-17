@@ -1,8 +1,8 @@
-use crate::figures::{Caption, caption_kind};
+use crate::captions::{Caption, Captions};
 use image::RgbImage;
 use liteparse::{
     stages::project_for_markdown,
-    types::{Page, ProjectedLine, TextItem},
+    types::{Page, ProjectedLine, Rect, TextItem},
 };
 use pdfium::RectF;
 
@@ -40,12 +40,37 @@ pub fn contains(area: &RectF, item: &TextItem) -> bool {
 
 /// Project only this part of the page. Half-open boundaries assign each
 /// native item to one column or band. Screenshots own their text first.
-fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
+pub fn lines(page: &Page, area: &RectF, shots: &[RectF]) -> Vec<ProjectedLine> {
     let mut local = page.clone();
     local
         .text_items
         .retain(|item| contains(area, item) && !shots.iter().any(|shot| contains(shot, item)));
-    project_for_markdown(vec![local]).remove(0).projected_lines
+    let mut parsed = project_for_markdown(vec![local]).remove(0);
+    // Rotation can displace even horizontal lines onto a virtual canvas.
+    // Span indices refer to this projection's output, including merged items.
+    if !parsed.projected_item_frames.is_empty() {
+        for line in &mut parsed.projected_lines {
+            let mut bounds = None;
+            for (span, &i) in line.spans.iter_mut().zip(&line.span_item_indices) {
+                let item = &parsed.text_items[i];
+                (span.x, span.y, span.width, span.height) =
+                    (item.x, item.y, item.width, item.height);
+                Rect::extend(
+                    &mut bounds,
+                    &Rect {
+                        x: item.x,
+                        y: item.y,
+                        width: item.width,
+                        height: item.height,
+                    },
+                );
+            }
+            if let Some(bounds) = bounds {
+                line.bbox = bounds;
+            }
+        }
+    }
+    parsed.projected_lines
 }
 
 /// A column gap recurs across the paper, even on pages dominated by figures.
@@ -192,6 +217,7 @@ pub fn regions(
     source: &pdfium::Page,
     raster: &RgbImage,
     gutter: Option<f32>,
+    captions: &Captions,
 ) -> Result<Vec<Region>, Box<dyn std::error::Error>> {
     let graphics = crate::figures::graphics(source, viewport(page))?;
     let mut output = vec![];
@@ -204,10 +230,17 @@ pub fn regions(
             continue;
         }
         let mut rows = lines(page, &area, &[]);
-        let mut shots = crate::figures::shots(page, area, &graphics, raster, &rows);
+        let mut shots = crate::figures::shots(page, area, &graphics, raster, &rows, captions);
         crate::equations::append(page, &area, &mut rows, &mut shots);
         let shots = resolve(page, area, raster, shots);
-        let mut ordered: Vec<_> = lines(page, &area, &shots)
+        if page
+            .text_items
+            .iter()
+            .any(|item| contains(&area, item) && shots.iter().any(|shot| contains(shot, item)))
+        {
+            rows = lines(page, &area, &shots);
+        }
+        let mut ordered: Vec<_> = rows
             .into_iter()
             .map(Region::Text)
             .chain(shots.into_iter().map(Region::Screenshot))
@@ -221,9 +254,25 @@ pub fn regions(
         // columns of panels. Keep the plate intact if it contains no prose.
         if area.right - area.left == page.page_width
             && area.bottom - area.top < 72.
-            && matches!(ordered.first(), Some(Region::Text(l)) if caption_kind(&l.text) == Some(Caption::Figure))
-            && !output.is_empty()
+            && let Some(Region::Text(line)) = ordered.first()
             && output.iter().all(|r| matches!(r, Region::Screenshot(_)))
+            && let Some(plate) = output
+                .iter()
+                .filter_map(|region| match region {
+                    Region::Screenshot(rect) => Some(*rect),
+                    Region::Text(_) => None,
+                })
+                .reduce(crate::figures::union)
+            && captions.classify(
+                line,
+                &RectF {
+                    left: line.bbox.x,
+                    right: line.bbox.x + line.bbox.width,
+                    top: line.bbox.y,
+                    bottom: ordered.last().map(top).unwrap() + line.bbox.height,
+                },
+                &plate,
+            ) == Some(Caption::Figure)
         {
             output.clear();
             output.push(Region::Screenshot(RectF {
@@ -233,18 +282,6 @@ pub fn regions(
         } else {
             output.extend(ordered);
         }
-    }
-    // A page of plates with only a page number left is better read intact.
-    let mut visual_area = 0.;
-    for region in &output {
-        match region {
-            Region::Text(line) if line.text.chars().any(char::is_alphabetic) => return Ok(output),
-            Region::Text(_) => (),
-            Region::Screenshot(r) => visual_area += (r.right - r.left) * (r.bottom - r.top),
-        }
-    }
-    if visual_area > page.page_width * page.page_height / 4. {
-        return Ok(vec![Region::Screenshot(viewport(page))]);
     }
     Ok(output)
 }

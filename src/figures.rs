@@ -1,3 +1,4 @@
+use crate::captions::{Caption, Captions, caption_kind};
 use crate::layout::{contains, has_ink, scale};
 use image::RgbImage;
 use liteparse::types::{Page, ProjectedLine};
@@ -47,6 +48,16 @@ fn collect(
 ) {
     use PageObjectKind::*;
     if !matches!(obj.kind(), Image | Path | Form) {
+        return;
+    }
+    if obj.kind() == Path
+        && let Some(mode) = obj.path_draw_mode()
+        && (!mode.stroked || obj.stroke_color().is_some_and(|c| c.a == 0))
+        && (!mode.filled
+            || obj
+                .fill_color()
+                .is_some_and(|c| c.a == 0 || (c.r, c.g, c.b) == (255, 255, 255)))
+    {
         return;
     }
     for path in obj.clip_paths().unwrap_or_default() {
@@ -139,10 +150,32 @@ pub fn shots(
     graphics: &[RectF],
     raster: &RgbImage,
     lines: &[ProjectedLine],
+    captions: &Captions,
 ) -> Vec<RectF> {
-    let blocks = blocks(page, area, raster);
+    let mut blocks: Vec<RectF> = vec![];
+    let first = |b: &RectF| {
+        lines
+            .iter()
+            .find(|l| l.bbox.y >= b.top - 5. && l.bbox.y < b.top + 5.)
+    };
+    for b in self::blocks(page, area, raster) {
+        if let Some(prev) = blocks.last_mut()
+            && let Some(label) = first(prev)
+            && label.text.split_whitespace().count() == 2
+            && caption_kind(&label.text).is_some()
+            && b.top - prev.bottom < 1.5 * label.dominant_font_size
+            && (b.left + b.right - prev.left - prev.right).abs() < 3. * label.dominant_font_size
+            && first(&b).is_some()
+        {
+            *prev = union(*prev, b);
+        } else {
+            blocks.push(b)
+        }
+    }
     let mut shots: Vec<RectF> = vec![];
     let mut table_title = None;
+    let mut captioned = false;
+    let mut panel_start = None;
     for (i, &b) in blocks.iter().enumerate() {
         let marks: Vec<_> = graphics.iter().filter_map(|r| intersect(*r, b)).collect();
         let rules = marks
@@ -154,16 +187,28 @@ pub fn shots(
             .any(|r| r.bottom - r.top > 15. && r.right - r.left > 15.)
             || marks.len() >= 12
             || rules >= 2;
-        let caption_at = |b: &RectF| {
-            lines
+        let caption_at = |b: &RectF, visual: &RectF| {
+            let line = lines
                 .iter()
-                .filter(|l| l.bbox.y >= b.top - 6. && l.bbox.y < b.bottom && l.bbox.y < b.top + 28.)
-                .find_map(|l| caption_kind(&l.text))
+                .filter(|l| l.bbox.y >= b.top - 5. && l.bbox.y < b.bottom && l.bbox.y < b.top + 28.)
+                .find(|l| caption_kind(&l.text).is_some())?;
+            // A wrapped sentence can put a punctuated reference at the
+            // left margin. Panel names above a caption may differ in style.
+            if let Some(start) = first(b)
+                && start.bbox.y < line.bbox.y
+                && (start.bbox.x - line.bbox.x).abs() < line.dominant_font_size
+                && (start.dominant_font_size - line.dominant_font_size).abs() < 0.5
+                && !start.text.starts_with('(')
+            {
+                return None;
+            }
+            captions.classify(line, b, visual)
         };
-        let caption = caption_at(&b);
+        let adjacent = shots.last().filter(|p| b.top - p.bottom < 42.);
+        let caption = caption_at(&b, adjacent.or_else(|| blocks.get(i + 1)).unwrap_or(&b));
         // Some publishers put a table caption below the last row.
         let below = blocks.get(i + 1).is_some_and(|next| {
-            next.top - b.bottom < 42. && caption_at(next) == Some(Caption::Table)
+            next.top - b.bottom < 42. && caption_at(next, &b) == Some(Caption::Table)
         });
         let title = table_title
             .take()
@@ -181,16 +226,25 @@ pub fn shots(
                 })
                 .count()
                 >= 2;
+        let previous = panel_start.take();
         if let Some(prev) = shots.last_mut().filter(|prev| {
             b.top - prev.bottom < 42.
-                && (caption.is_some()
+                && (caption.is_some() && (!captioned || visual || tabular)
                     || b.bottom - b.top < 10.
+                        && !first(&b).is_some_and(|l| caption_kind(&l.text).is_some())
                         && (b.top - prev.bottom < 12.
                             || lines
                                 .iter()
                                 .any(|l| (l.bbox.y - b.top).abs() < 6. && l.text.starts_with('('))))
         }) {
             *prev = union(*prev, b);
+            captioned |= caption.is_some();
+            if caption == Some(Caption::Figure)
+                && let Some(start) = previous
+            {
+                let plate = shots.drain(start..).reduce(union).unwrap();
+                shots.push(plate);
+            }
         } else if visual
             || tabular
             || !page.text_items.iter().any(|item| {
@@ -204,6 +258,20 @@ pub fn shots(
                 )
             })
         {
+            if visual && title.is_none() && caption.is_none() {
+                panel_start = Some(
+                    previous
+                        .filter(|_| {
+                            shots.last().is_some_and(|prev| {
+                                b.top - prev.bottom < 42.
+                                    && (b.left + b.right - prev.left - prev.right).abs()
+                                        < 0.1 * (b.right - b.left)
+                            })
+                        })
+                        .unwrap_or(shots.len()),
+                );
+            }
+            captioned = title.is_some() || caption.is_some();
             shots.push(title.map_or(b, |t| union(t, b)));
         } else if caption == Some(Caption::Table) {
             table_title = Some(b);
@@ -225,23 +293,4 @@ pub fn union(a: RectF, b: RectF) -> RectF {
         top: a.top.min(b.top),
         bottom: a.bottom.max(b.bottom),
     }
-}
-
-#[derive(PartialEq)]
-pub enum Caption {
-    Figure,
-    Table,
-}
-
-pub fn caption_kind(text: &str) -> Option<Caption> {
-    let mut words = text.split_whitespace();
-    let kind = match words.next()? {
-        "Figure" | "Fig." | "Fig" => Caption::Figure,
-        "Table" => Caption::Table,
-        _ => return None,
-    };
-    let number = words.next()?.strip_suffix([':', '.'])?;
-    words.next()?;
-    let roman = !number.is_empty() && number.chars().all(|c| "IVXLCDM".contains(c));
-    (roman || number.starts_with(|c: char| c.is_ascii_digit())).then_some(kind)
 }
