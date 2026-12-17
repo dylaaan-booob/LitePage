@@ -148,7 +148,8 @@ pub fn regions(
             output.push(Region::Screenshot(area));
             continue;
         }
-        let shots = crate::figures::shots(page, area, &graphics, raster);
+        let mut shots = crate::figures::shots(page, area, &graphics, raster);
+        crate::equations::append(page, &area, &mut shots);
         let mut ordered: Vec<_> = lines(page, &area, &shots)
             .into_iter()
             .map(Region::Text)

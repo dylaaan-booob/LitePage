@@ -1,3 +1,4 @@
+mod equations;
 mod figures;
 mod layout;
 use image::RgbImage;

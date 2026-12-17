@@ -211,3 +211,5 @@ fn keeps_borderless_table_rows_together() {
     assert!(rows.any(|mut row| row.any(|p| p.0 == [0, 0, 255])));
     assert!(rows.any(|mut row| row.any(|p| p.0 == [255, 0, 0])));
 }
+#[path = "paper/equations.rs"]
+mod equations;

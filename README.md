@@ -12,10 +12,25 @@ cargo run --release --locked -- paper.pdf output
 
 ```sh
 cargo test --locked
-ADAM_PDF=/path/to/1412.6980.pdf TRANSFORMER_PDF=/path/to/1706.03762.pdf cargo test --locked -- --include-ignored
+ADAM_PDF=/path/to/1412.6980.pdf \
+GAN_PDF=/path/to/1406.2661.pdf \
+RESNET_PDF=/path/to/1512.03385.pdf \
+TRANSFORMER_PDF=/path/to/1706.03762.pdf \
+VIT_PDF=/path/to/2010.11929.pdf \
+cargo test --locked -- --include-ignored
 ```
 
-两页自制 PDF 用不同颜色的象限标明方向，在位图上叠放原生文字。测试从转换后的 Markdown 检查标题、正文、图文顺序、页序和重复，解码引用图片核对颜色与文字墨迹。无框表格样例用不同颜色检查同一张截图中各行的先后关系。第二条命令另用本地 [Adam](https://arxiv.org/abs/1412.6980) 第 6–7 页和 [Transformer](https://arxiv.org/abs/1706.03762) 第 4、8、9 页检查插图、表格、共用题注和邻近正文。视觉验收时将原页和按引用展开图片的 Markdown 并排，检查截图边界、图内标注及邻近正文。
+两页自制 PDF 用不同颜色的象限标明方向，在位图上叠放原生文字。测试从转换后的 Markdown 检查标题、正文、图文顺序、页序和重复，解码引用图片核对颜色与文字墨迹。无框表格样例用不同颜色检查同一张截图中各行的先后关系。
+
+第二条命令另用五篇本地论文做整篇转换，重点检查以下页面。
+
+- [ResNet](https://arxiv.org/abs/1512.03385) 第 4–5 页的跨栏图、双栏顺序和脚注。
+- [Adam](https://arxiv.org/abs/1412.6980) 第 5–7 页的分式、插图和邻近正文。
+- [Transformer](https://arxiv.org/abs/1706.03762) 第 4、8、9 页的共用题注和表格。
+- [GAN](https://arxiv.org/abs/1406.2661) 第 4–5 页的算法框、公式和推导。
+- [ViT](https://arxiv.org/abs/2010.11929) 第 3 页含上下标的连续正文。
+
+视觉验收时将原页和按引用展开图片的 Markdown 并排，检查截图边界、图内标注及邻近正文。
 
 ## 上游与署名
 
